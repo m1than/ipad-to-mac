@@ -92,3 +92,7 @@ To let `check` read the iPad's own frame counters, connect by cable and run `bre
 The virtual display trick and the `SidecarCore` stream configuration were documented in [BetterDisplay discussion #5609](https://github.com/waydabber/BetterDisplay/discussions/5609), which is also the source of the two "reportedly" notes above.
 
 This project is not affiliated with Apple.
+
+## License
+
+[MIT](LICENSE)
