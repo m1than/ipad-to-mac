@@ -60,7 +60,7 @@ Then connect the iPad through Sidecar as usual.
 | Показать журнал | Open the log, `~/Library/Logs/sidecar120.log` |
 | Выйти | Quit until the next login |
 
-Stream settings only take effect on connection, so the iPad blinks for a moment when you change them. Sidecar accepts the two experimental settings, but on the test setup neither showed a measurable gain. The 120 fps request may help on other Macs, where a ceiling of about 100 fps has been reported without it.
+Stream settings only take effect on connection, so the iPad blinks for a moment when you change them. Sidecar accepts the two experimental settings, but on the test setup neither clearly improved frame rate or encoding time. Actual latency was not measured. The 120 fps request may help on other Macs, where a ceiling of about 100 fps has been reported without it.
 
 Resolution profiles include the iPad's own scales plus larger ones Sidecar does not offer, up to 1920 points wide. The profile that matches the iPad's pixels exactly is the sharpest: 1376×1032 on the current 13" iPad Pro.
 
