@@ -1,0 +1,94 @@
+# Sidecar 120
+
+A small macOS menu bar app that runs an iPad connected through Sidecar at up to 120 Hz instead of 60.
+
+Every display mode Sidecar offers is 60 Hz. The app creates a 120 Hz HiDPI virtual display and makes the iPad mirror it, so the Sidecar stream carries up to 120 new frames per second. It needs no third-party software and no root access.
+
+> The app's interface is currently in Russian. The menu items are translated below.
+
+## Results
+
+Measured on an M5 Max running macOS 27.2, with a 13" iPad Pro (2752×2064) connected by cable:
+
+| Mode | Sent by the Mac, fps | Shown by the iPad, fps |
+|---|---|---|
+| Stock Sidecar | 60 | 60 |
+| Sidecar 120 at 120 Hz | 118–119 | 97–115 |
+| Sidecar 120 at 90 Hz | 90 | 90 |
+
+At 120 Hz the iPad receives nearly every frame but does not display all of them. At 90 Hz it displayed every frame in a single run, so try that if you prefer even pacing. The numbers come from the Mac's encoder log and the iPad's own frame counters while a full-screen test pattern was moving.
+
+## Requirements
+
+- Apple silicon Mac with macOS 14 or later (tested only on macOS 27.2)
+- An iPad with a 120 Hz (ProMotion) display
+- Xcode Command Line Tools: `xcode-select --install`
+- A cable is recommended; Wi-Fi has not been tested
+
+## Install
+
+```sh
+git clone https://github.com/m1than/ipad-to-mac.git
+cd ipad-to-mac
+./install.sh
+```
+
+The script builds the app, signs it locally, copies it to `/Applications` and starts it. Run it again to update. `./uninstall.sh` removes the app and its settings.
+
+Then connect the iPad through Sidecar as usual.
+
+## What it does
+
+- Starts at login, and launchd restarts it after a crash.
+- Picks up the iPad when it connects, and removes the virtual display when it disconnects.
+- Checks the mirror every minute and after wake, and repairs it if needed.
+- Remembers the display arrangement separately for each set of monitors.
+- Restores your original display setup when it quits, even after `kill -9`.
+
+## Menu
+
+| Item | Meaning |
+|---|---|
+| Включено | Turn the app's effect on or off |
+| Разрешение | Resolution profiles, including custom sizes |
+| Частота экрана | Refresh rate: 60, 90 or 120 Hz |
+| Качество и поток → Качество картинки | Bitrate: standard (Apple's own), high (up to 80 Mbit/s), maximum (up to 120 Mbit/s) |
+| Качество и поток → Запрашивать поток 120 к/с | Experimental: ask Sidecar for a 120 fps stream |
+| Качество и поток → Режим низкой задержки | Experimental: Sidecar's low latency mode |
+| Качество и поток → Применять и по Wi-Fi | Also apply the stream settings over Wi-Fi |
+| Настроить автозапуск… | Open Login Items in System Settings |
+| Показать журнал | Open the log, `~/Library/Logs/sidecar120.log` |
+| Выйти | Quit until the next login |
+
+Stream settings only take effect on connection, so the iPad blinks for a moment when you change them. Sidecar accepts the two experimental settings, but on the test setup neither showed a measurable gain. The 120 fps request may help on other Macs, where a ceiling of about 100 fps has been reported without it.
+
+Resolution profiles include the iPad's own scales plus larger ones Sidecar does not offer, up to 1920 points wide. The profile that matches the iPad's pixels exactly is the sharpest: 1376×1032 on the current 13" iPad Pro.
+
+## Command line
+
+```sh
+swift build -c release
+.build/release/sidecar120 status            # stream settings and displays
+.build/release/sidecar120 profile           # list resolution profiles
+.build/release/sidecar120 profile 1600x1200 # select one, or any custom size
+.build/release/sidecar120 set               # list refresh rate and stream settings
+.build/release/sidecar120 set quality max   # change one
+.build/release/sidecar120 check             # 20-second test pattern and frame count
+.build/release/sidecar120 --help
+```
+
+To let `check` read the iPad's own frame counters, connect by cable and run `brew install libimobiledevice`.
+
+## Limitations
+
+- **No HDR.** Sidecar rejects the request: the session comes back with HDR off and the stream stays SDR (tested on macOS 27.2).
+- It relies on private Apple APIs (`CGVirtualDisplay`, `SidecarCore`), so any macOS update may break it. It cannot be distributed through the App Store.
+- Do not use it together with a BetterDisplay virtual screen linked to the same iPad.
+- Anything iPadOS draws over the Sidecar picture can reportedly drop the iPad to about 60 fps.
+- While mirroring, the gesture for switching desktops reportedly may act on the main display.
+
+## Credits
+
+The virtual display trick and the `SidecarCore` stream configuration were documented in [BetterDisplay discussion #5609](https://github.com/waydabber/BetterDisplay/discussions/5609), which is also the source of the two "reportedly" notes above.
+
+This project is not affiliated with Apple.
