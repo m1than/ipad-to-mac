@@ -81,7 +81,7 @@ Click the icon to open the panel, which uses Liquid Glass on macOS 26 and later.
 | More → Request a 120 fps stream | Experimental: ask Sidecar for a 120 fps stream |
 | More → Low latency | Experimental: Sidecar's low latency mode |
 | More → Change the stream over Wi-Fi too | Also apply the stream settings over Wi-Fi |
-| Mac brightness | Slider for extra brightness; all the way left is off. The nits follow both the slider and the system brightness |
+| Mac brightness | One slider from dark to about 1000 nits. It moves the macOS brightness and, past its maximum, adds the extra. It also follows the brightness keys and the light sensor |
 | Start at login | Open the app when you log in |
 | EN / RU | App language |
 | Document button | Open the log, `~/Library/Logs/sidecar120.log` |
@@ -95,7 +95,8 @@ Resolution profiles include the iPad's own scales plus larger ones Sidecar does 
 
 macOS keeps part of an XDR display's brightness for HDR content. The app places a click-through HDR layer over the built-in display that multiplies everything below it, which moves ordinary content into that range. It works without a connected iPad and is off by default.
 
-- The slider goes from the current normal brightness to about 1000 nits for white, whatever the normal brightness is.
+- Up to the macOS maximum, the slider changes the ordinary system brightness. Beyond that it adds extra, up to about 1000 nits for white.
+- The brightness keys keep working: with extra brightness on, they dim or brighten the whole picture and the slider follows.
 - The nits shown in the panel are calculated from the system brightness, taking 600 nits as the display's normal maximum. They are not a light meter reading.
 - It pauses in Low Power Mode and when the Mac is overheating.
 - It needs a MacBook Pro with a Liquid Retina XDR display and the "Apple XDR Display" preset in System Settings. Tested only on an M5 Max with macOS 27.2.
@@ -111,7 +112,7 @@ swift build -c release
 .build/release/sidecar120 profile 1600x1200 # select one, or any custom size
 .build/release/sidecar120 set               # list refresh rate and stream settings
 .build/release/sidecar120 set quality max   # change one
-.build/release/sidecar120 set brightness 100 # extra brightness: off or 1-100
+.build/release/sidecar120 set brightness 800 # Mac brightness in nits: off or 100-1000
 .build/release/sidecar120 set language ru   # app language: en or ru
 .build/release/sidecar120 check             # 20-second test pattern and frame count
 .build/release/sidecar120 --help

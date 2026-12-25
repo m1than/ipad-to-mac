@@ -11,11 +11,19 @@ final class Brightness {
     enum State: Equatable { case off(nits: Int?), unsupported, starting, active(nits: Int), noHeadroom, paused(Phrase) }
 
     /// Пик панели XDR в MacBook Pro и потолок для белого на весь экран.
-    private static let peakNits = 1600.0, maxNits = 1000.0
+    private static let peakNits = 1600.0
+
+    static let maxNits = 1000.0
 
     var onState: ((State) -> Void)?
-    /// 0 — выключено, 1 — до 1000 нит.
-    var level = 0.0 { didSet { if level != oldValue { update() } } }
+    /// Сколько нит у белого сейчас, вместе с усилением.
+    var onNits: ((Double) -> Void)?
+    /// Ползунок отпустили, и яркость установилась: усиление пора сохранить.
+    var onSettled: ((Double) -> Void)?
+    /// Усиление поверх системной яркости, 1 — выключено.
+    var boost = 1.0 { didSet { if boost != oldValue { update() } } }
+    private var aim: Double?  // куда ведёт ползунок, в нитах
+    private var aimedAt = Date()
 
     private(set) var state = State.off(nits: nil) { didSet { if state != oldValue { onState?(state) } } }
     private var window: NSWindow?
@@ -24,7 +32,7 @@ final class Brightness {
     private var timer: Timer?
     private var factor = 1.0
     private var startedAt = Date()
-    private var idleSince: Date?  // ползунок на нуле: слой убираем не сразу, чтобы он не мигал под пальцем
+    private var idleSince: Date?  // усиление выключили: слой убираем не сразу, чтобы он не мигал под пальцем
 
     /// Сколько нит у белого без нас. Следит за системной яркостью: клавишами, ползунком macOS и датчиком света.
     private var normalNits: Double?
@@ -52,43 +60,70 @@ final class Brightness {
     private func update() {
         guard let screen = Self.screen, commands != nil else { return hide(.unsupported) }
         normalNits = SystemBrightness.nits(of: screen) ?? normalNits
-        guard level > 0 || window != nil else { return showNits() }
+        guard boost > 1 || window != nil else { return showNits() }
         let info = ProcessInfo.processInfo
         if info.isLowPowerModeEnabled { return hide(.paused(Phrase("Low Power Mode", "режим энергосбережения"))) }
         if info.thermalState == .serious || info.thermalState == .critical { return hide(.paused(Phrase("Mac is too hot", "Mac перегрелся"))) }
         if window == nil { show(on: screen) }
         if window?.frame != screen.frame { window?.setFrame(screen.frame, display: true) }
-        idleSince = level > 0 ? nil : idleSince ?? Date()
+        idleSince = boost > 1 ? nil : idleSince ?? Date()
         showNits()
         tick()
     }
 
-    /// Панель открыта: следим за системной яркостью, даже когда ползунок на нуле.
+    /// Панель открыта: следим за системной яркостью, даже когда усиления нет.
     var isWatched = false { didSet { if isWatched { watch() } } }
+    private var watching = false
 
     private func watch() {
-        guard isWatched else { return }
-        if window == nil { update() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.watch() }
+        guard !watching else { return }
+        watching = true
+        step()
     }
 
-    /// Во сколько раз поднять обычный белый при текущем положении ползунка.
-    private var wanted: Double {
-        let ceiling = normalNits.map { Self.maxNits / $0 } ?? 2  // яркость неизвестна — осторожно
-        return 1 + level * (max(1, ceiling) - 1)
+    private func step() {
+        guard isWatched || aim != nil else { return watching = false }
+        if aim != nil { steer() } else if window == nil { update() }
+        let timer = Timer(timeInterval: aim == nil ? 0.1 : 0.04, repeats: false) { [weak self] _ in self?.step() }
+        RunLoop.main.add(timer, forMode: .common)
     }
 
-    /// Число зависит только от ползунка и системной яркости, поэтому меняется вместе с ними, а не вслед за подсветкой.
+    /// Ползунок тянут: до максимума macOS меняем её собственную яркость, выше — добавляем усиление.
+    func drag(to nits: Double) {
+        aim = min(Self.maxNits, max(5, nits))
+        aimedAt = Date()
+        steer()
+        watch()
+    }
+
+    private func steer() {
+        guard let aim, let screen = Self.screen else { return self.aim = nil }
+        let reachable = SystemBrightness.move(to: aim, on: screen)
+        normalNits = SystemBrightness.nits(of: screen) ?? normalNits
+        let needed = reachable ? 1 : max(1, aim / (normalNits ?? aim))
+        boost = needed < 1.03 ? 1 : needed  // не держать HDR-режим ради пары процентов
+        // Мышь отпустили и яркость доехала: больше не держим цель, иначе она перебивала бы клавиши.
+        let quiet = Date().timeIntervalSince(aimedAt)
+        if NSEvent.pressedMouseButtons == 0, quiet > 1 || (quiet > 0.35 && SystemBrightness.hasArrived(on: screen)) {
+            self.aim = nil
+            SystemBrightness.stopMoving()
+            onSettled?(boost)
+        }
+        update()
+    }
+
+    /// Во сколько раз поднять обычный белый. Когда яркость меняют клавишами, множитель тот же, и общая яркость идёт следом.
+    private var wanted: Double { max(1, min(boost, normalNits.map { Self.maxNits / $0 } ?? 2)) }
+
+    /// Число и ползунок берутся из одного значения, поэтому не расходятся.
     private func showNits() {
-        let nits = normalNits.map { Int(($0 * wanted / 10).rounded()) * 10 }
-        if level == 0 {
+        guard let total = aim ?? normalNits.map({ $0 * wanted }) else { return state = boost > 1 ? .starting : .off(nits: nil) }
+        onNits?(total)
+        let nits = Int((total / 10).rounded()) * 10
+        if boost == 1 {
             state = .off(nits: nits)
-        } else if state == .noHeadroom, lastHeadroom < 1.25 {
-            return  // запаса так и нет: не мигать числом, пока двигают ползунок
-        } else if let nits {
+        } else if state != .noHeadroom || lastHeadroom >= 1.25 {  // запаса нет: не мигать числом, пока двигают ползунок
             state = .active(nits: nits)
-        } else {
-            state = .starting
         }
     }
 
@@ -132,6 +167,7 @@ final class Brightness {
         window = nil
         layer = nil
         state = newState
+        if case .paused = newState, let normalNits { onNits?(normalNits) }
     }
 
     /// Плавно ведёт множитель к цели и следит за запасом: он меняется вместе с обычной яркостью и нагревом.
@@ -157,7 +193,7 @@ final class Brightness {
             steadySince = Date()
         }
         normalNits = SystemBrightness.nits(of: screen) ?? (headroom > 1.25 ? Self.peakNits / headroom : normalNits)
-        if headroom < 1.25, level > 0, Date().timeIntervalSince(startedAt) > 6, Date().timeIntervalSince(steadySince) > 2 {
+        if headroom < 1.25, boost > 1, Date().timeIntervalSince(startedAt) > 6, Date().timeIntervalSince(steadySince) > 2 {
             state = .noHeadroom
         } else {
             showNits()
@@ -177,23 +213,6 @@ final class Brightness {
         buffer.present(drawable)
         buffer.commit()
         drawn = value
-    }
-}
-
-/// Яркость, выставленная в самой macOS.
-private enum SystemBrightness {
-    /// Белый на полной обычной яркости у XDR-экрана MacBook Pro. Проверено по уровню подсветки драйвера экрана.
-    private static let fullNits = 600.0
-    private typealias Getter = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
-    private static let linear: Getter? = {
-        let library = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY)
-        return dlsym(library, "DisplayServicesGetLinearBrightness").map { unsafeBitCast($0, to: Getter.self) }
-    }()
-
-    static func nits(of screen: NSScreen) -> Double? {
-        var value: Float = 0
-        guard let id = screen.displayID, let linear, linear(id, &value) == 0, value > 0 else { return nil }
-        return Double(value) * fullNits
     }
 }
 

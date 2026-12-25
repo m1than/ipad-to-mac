@@ -104,19 +104,17 @@ struct PanelView: View {
     private var display: some View {
         Card {
             HStack(spacing: 10) {
-                Badge(symbol: "sun.max", on: model.level > 0 && model.display != .unsupported)
+                Badge(symbol: "sun.max", on: model.display.isBoosted)
                 Heading(title: t("Mac brightness", "Яркость Mac"), detail: model.display.text)
-                Slider(value: $model.level, in: 0...1) { editing in
-                    if !editing { model.saveLevel() }
-                } label: {
-                    Text(t("Extra Mac brightness", "Яркость Mac сверх обычной"))
+                Slider(value: Binding(get: { model.slider }, set: model.drag), in: 0...1) {
+                    Text(t("Mac brightness", "Яркость Mac"))
                 }
                 .labelsHidden()
                 .controlSize(.mini)
                 .frame(width: 100)
                 .disabled(model.display == .unsupported)
-                .help(t("Above normal brightness, up to 1000 nits. Far left is off.",
-                        "Сверх обычной яркости, до 1000 нит. Левый край — выключено."))
+                .help(t("Moves the macOS brightness, then goes beyond it, up to 1000 nits.",
+                        "Меняет яркость macOS, а выше её максимума добавляет свою, до 1000 нит."))
             }
         }
     }

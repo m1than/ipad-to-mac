@@ -8,8 +8,8 @@ final class Model: ObservableObject {
     @Published var size: CGSize?
     @Published var showsMore = false  // не @State: его макросу нужен полный Xcode
     @Published private(set) var startsAtLogin = Agent.startsAtLogin
-    /// Ползунок двигается сразу, а в настройки попадает, когда его отпустили.
-    @Published var level = Settings.brightness { didSet { brightness.level = Self.snap(level) } }
+    /// Положение ползунка яркости, 0…1. Двигается и сам: вслед за клавишами, датчиком света и терминалом.
+    @Published private(set) var slider = 0.0
 
     private let controller: Controller
     private let brightness = Brightness()
@@ -17,7 +17,12 @@ final class Model: ObservableObject {
     init(controller: Controller) {
         self.controller = controller
         brightness.onState = { [weak self] state in self?.brightnessChanged(state) }
-        brightness.level = level
+        brightness.onNits = { [weak self] nits in
+            let position = (nits / Brightness.maxNits).squareRoot()  // глаз видит яркость нелинейно
+            if let self, abs(position - slider) > 0.001 { slider = position }
+        }
+        brightness.onSettled = { Settings.boost = $0 }
+        brightness.boost = Settings.boost
         controller.onState = { [weak self] state in DispatchQueue.main.async { self?.sidecar = state } }
         controller.onSize = { [weak self] size in DispatchQueue.main.async { self?.size = size } }
         controller.setEnabled(enabled)
@@ -70,9 +75,9 @@ final class Model: ObservableObject {
         Profiles.removeCustom()
     }
 
-    func saveLevel() {
-        level = Self.snap(level)
-        Settings.brightness = level
+    func drag(to position: Double) {
+        slider = position
+        brightness.drag(to: position * position * Brightness.maxNits)
     }
 
     func setLogin(_ on: Bool) {
@@ -83,12 +88,9 @@ final class Model: ObservableObject {
     func reload() {
         startsAtLogin = Agent.startsAtLogin
         sidecar = sidecar  // язык могли сменить из терминала
-        if level != Settings.brightness { level = Settings.brightness }
+        brightness.boost = Settings.boost
         objectWillChange.send()
     }
-
-    /// У левого края — «выключено», чтобы не держать HDR-режим ради пары процентов.
-    private static func snap(_ value: Double) -> Double { value < 0.03 ? 0 : value }
 
     private func brightnessChanged(_ state: Brightness.State) {
         display = state
@@ -114,6 +116,7 @@ extension Controller.State {
 
 extension Brightness.State {
     var text: String { phrase.text }
+    var isBoosted: Bool { if case .active = self { true } else { false } }
     var phrase: Phrase {
         switch self {
         case .off(nil): Phrase("Normal", "Обычная")

@@ -40,11 +40,12 @@ enum Settings {
         set { store(newValue, "streamOverWiFi") }
     }
 
-    /// Повышенная яркость экрана Mac: 0 — выключена, 1 — до 1000 нит.
-    static var brightness: Double {
-        get { min(1, max(0, Profiles.defaults.double(forKey: "brightnessBoost"))) }
-        set { store(newValue, "brightnessBoost") }
+    /// Усиление яркости экрана Mac поверх системной: 1 — выключено.
+    static var boost: Double {
+        get { min(16, max(1, Profiles.defaults.double(forKey: "brightnessFactor"))) }
+        set { store(newValue, "brightnessFactor") }
     }
+    private static var normalNits: Double? { Brightness.screen.flatMap(SystemBrightness.nits) }
 
     private static func store(_ value: Any, _ key: String) {
         Profiles.defaults.set(value, forKey: key)
@@ -65,8 +66,7 @@ enum Settings {
         case "latency": if let flag { lowLatency = flag } else { return false }
         case "wifi": if let flag { wireless = flag } else { return false }
         case "brightness":
-            guard let v = value == "off" ? 0 : Int(value), (0...100).contains(v) else { return false }
-            brightness = Double(v) / 100
+            return setBrightness(value)
         case "language":
             guard let v = Language(rawValue: value) else { return false }
             Language.chosen = v
@@ -76,15 +76,26 @@ enum Settings {
         return true
     }
 
+    private static func setBrightness(_ value: String) -> Bool {
+        if value == "off" {
+            boost = 1
+            return true
+        }
+        guard let nits = Double(value), (100...Brightness.maxNits).contains(nits), let normalNits else { return false }
+        boost = max(1, nits / normalNits)
+        return true
+    }
+
     static var summary: String {
         func s(_ v: Bool) -> String { v ? "on" : "off" }
+        let nits = boost == 1 ? "off" : normalNits.map { String(Int(min(Brightness.maxNits, $0 * boost).rounded())) } ?? "on"
         return """
           hz         \(hz)   (60, 90, 120) refresh rate
           quality    \(quality.rawValue)   (standard, high, max) bitrate
           stream120  \(s(stream120))   (on, off) request a 120 fps stream
           latency    \(s(lowLatency))   (on, off) low latency mode
           wifi       \(s(wireless))   (on, off) change the stream over Wi-Fi too
-          brightness \(brightness == 0 ? "off" : String(Int((brightness * 100).rounded())))   (off, 1–100) extra Mac brightness, 100 is up to 1000 nits
+          brightness \(nits)   (off, 100–1000) Mac brightness in nits
           language   \(Language.current.rawValue)   (en, ru) app language
         """
     }
