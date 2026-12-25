@@ -33,7 +33,8 @@ enum Agent {
 
     static func enableLogin() {
         let login = SMAppService.mainApp
-        guard !UserDefaults.standard.bool(forKey: "loginDisabled") else { return }
+        // Программа без .app (сборка для проверки) иначе попала бы в объекты входа отдельной строкой.
+        guard Bundle.main.bundleIdentifier == label, !UserDefaults.standard.bool(forKey: "loginDisabled") else { return }
         guard login.status == .notRegistered || login.status == .notFound else { return }
         do { try login.register() } catch { log("автозапуск не включился: \(error.localizedDescription)") }
     }
