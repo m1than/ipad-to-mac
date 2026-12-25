@@ -1,3 +1,5 @@
+<p align="center"><img src="Support/AppIcon.png" width="160" alt="Sidecar 120 icon"></p>
+
 # Sidecar 120
 
 A small macOS menu bar app that runs an iPad connected through Sidecar at up to 120 Hz instead of 60.
@@ -34,6 +36,8 @@ cd ipad-to-mac
 ```
 
 The script builds the app, signs it locally, copies it to `/Applications` and starts it. Run it again to update. `./uninstall.sh` removes the app and its settings.
+
+To build the app without installing it, run `./build-app.sh`; the result is `dist/Sidecar 120.app`. It is signed locally, not notarized, so build it on the Mac where you will use it.
 
 Then connect the iPad through Sidecar as usual.
 
