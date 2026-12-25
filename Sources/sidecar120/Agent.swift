@@ -36,7 +36,7 @@ enum Agent {
         // Программа без .app (сборка для проверки) иначе попала бы в объекты входа отдельной строкой.
         guard Bundle.main.bundleIdentifier == label, !UserDefaults.standard.bool(forKey: "loginDisabled") else { return }
         guard login.status == .notRegistered || login.status == .notFound else { return }
-        do { try login.register() } catch { log("автозапуск не включился: \(error.localizedDescription)") }
+        do { try login.register() } catch { log("could not enable start at login: \(error.localizedDescription)") }
     }
 
     /// Передаёт запуск launchd. false — не вышло, работаем без присмотра.
@@ -51,10 +51,10 @@ enum Agent {
                 // Сразу после bootout launchd может ещё не отпустить старое задание.
                 waitUntil(10) { launchctl("bootstrap", domain, plist.path).ok }
             }
-        } catch { log("задание launchd: \(error.localizedDescription)") }
+        } catch { log("launchd job: \(error.localizedDescription)") }
         if waitUntil(5, { launchctl("print", target).output.contains("\tstate = running") }) { return true }
         launchctl("bootout", target)  // чтобы не запустился второй экземпляр
-        log("launchd не запустил приложение, работаю без автоперезапуска")
+        log("launchd did not start the app, running without automatic restart")
         return false
     }
 

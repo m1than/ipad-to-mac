@@ -9,8 +9,13 @@ func log(_ message: String) {
 }
 
 struct Failure: LocalizedError {
-    let errorDescription: String?
-    init(_ message: String) { errorDescription = message }
+    let message: Phrase
+    init(_ en: String, _ ru: String) { message = Phrase(en, ru) }
+    var errorDescription: String? { message.text }
+}
+
+extension Error {
+    var logText: String { (self as? Failure)?.message.en ?? localizedDescription }
 }
 
 @discardableResult
@@ -47,26 +52,29 @@ enum Displays {
 
     static func describe(_ id: CGDirectDisplayID) -> String {
         guard let m = CGDisplayCopyDisplayMode(id) else { return "id \(id)" }
-        let kind = isSidecar(id) ? "Sidecar" : CGDisplayIsBuiltin(id) != 0 ? "встроенный"
-            : isVirtual(id) ? "виртуальный" : "внешний"
+        let kind = isSidecar(id) ? "Sidecar" : CGDisplayIsBuiltin(id) != 0 ? "built-in"
+            : isVirtual(id) ? "virtual" : "external"
         let source = CGDisplayMirrorsDisplay(id)
-        return "\(kind): id \(id), \(m.width)×\(m.height) (\(m.pixelWidth)×\(m.pixelHeight) px) @ \(Int(m.refreshRate.rounded())) Гц"
-            + ", позиция \(Int(CGDisplayBounds(id).minX)),\(Int(CGDisplayBounds(id).minY))"
-            + (CGDisplayIsMain(id) != 0 ? ", основной" : "")
-            + (source != kCGNullDirectDisplay ? ", зеркалит \(source)" : "")
+        return "\(kind): id \(id), \(m.width)×\(m.height) (\(m.pixelWidth)×\(m.pixelHeight) px) @ \(Int(m.refreshRate.rounded())) Hz"
+            + ", position \(Int(CGDisplayBounds(id).minX)),\(Int(CGDisplayBounds(id).minY))"
+            + (CGDisplayIsMain(id) != 0 ? ", main" : "")
+            + (source != kCGNullDirectDisplay ? ", mirrors \(source)" : "")
     }
 
     /// .forAppOnly: изменения живут не дольше процесса, даже после kill -9 macOS вернёт прежнюю раскладку.
     static func configure(_ body: (CGDisplayConfigRef) -> [CGError]) throws {
         var ref: CGDisplayConfigRef?
         guard CGBeginDisplayConfiguration(&ref) == .success, let config = ref else {
-            throw Failure("CGBeginDisplayConfiguration не сработал")
+            throw Failure("CGBeginDisplayConfiguration failed", "CGBeginDisplayConfiguration не сработал")
         }
         if let e = body(config).first(where: { $0 != .success }) {
             CGCancelDisplayConfiguration(config)
-            throw Failure("настройка дисплеев отклонена (CGError \(e.rawValue))")
+            throw Failure("display setup was rejected (CGError \(e.rawValue))", "настройка дисплеев отклонена (CGError \(e.rawValue))")
         }
         let e = CGCompleteDisplayConfiguration(config, .forAppOnly)
-        guard e == .success else { throw Failure("CGCompleteDisplayConfiguration: CGError \(e.rawValue)") }
+        guard e == .success else {
+            let text = "CGCompleteDisplayConfiguration: CGError \(e.rawValue)"
+            throw Failure(text, text)
+        }
     }
 }

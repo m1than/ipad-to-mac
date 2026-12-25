@@ -23,17 +23,19 @@ struct PanelView: View {
             HStack(spacing: 10) {
                 Badge(symbol: model.sidecar.isProblem ? "exclamationmark.triangle" : "ipad.landscape", on: model.sidecar.isActive)
                 Heading(title: "iPad", detail: model.sidecar.text)
-                Toggle("Ускорять iPad", isOn: $model.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                Toggle(t("Speed up iPad", "Ускорять iPad"), isOn: $model.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
             }
             if model.enabled {
                 Divider()
-                Row("Разрешение") { resolution }
-                Row("Частота, Гц") {
+                Row(t("Resolution", "Разрешение")) { resolution }
+                Row(t("Refresh, Hz", "Частота, Гц")) {
                     Segments(options: Settings.rates.map { ($0, "\($0)") }, selection: $model.hz)
                 }
-                Row("Качество") {
-                    Segments(options: [(.standard, "Обычное"), (.high, "Выше"), (.max, "Макс.")], selection: $model.quality)
-                        .help("Битрейт: как у Apple, до 80 или до 120 Мбит/с")
+                Row(t("Quality", "Качество")) {
+                    Segments(options: [
+                        (.standard, t("Standard", "Обычное")), (.high, t("High", "Выше")), (.max, t("Max", "Макс.")),
+                    ], selection: $model.quality)
+                        .help(t("Bitrate: Apple's own, up to 80 or up to 120 Mbit/s", "Битрейт: как у Apple, до 80 или до 120 Мбит/с"))
                 }
                 more
             }
@@ -42,23 +44,23 @@ struct PanelView: View {
 
     private var resolution: some View {
         Menu {
-            Picker("Разрешение", selection: $model.resolution) {
-                Text("Авто").tag("")
+            Picker(t("Resolution", "Разрешение"), selection: $model.resolution) {
+                Text(t("Auto", "Авто")).tag("")
                 Divider()
                 ForEach(Profiles.all.map(Profiles.text), id: \.self) { size in
-                    Text(size + (Profiles.parse(size).map(Profiles.isPixelPerfect) == true ? " — самое чёткое" : "")).tag(size)
+                    Text(size + (Profiles.parse(size).map(Profiles.isPixelPerfect) == true ? t(" — sharpest", " — самое чёткое") : "")).tag(size)
                 }
             }
             .pickerStyle(.inline)
             .labelsHidden()
             Divider()
-            Button("Свой размер…", action: addCustomSize)
+            Button(t("Custom size…", "Свой размер…"), action: addCustomSize)
             if !Profiles.custom.isEmpty {
-                Button("Удалить свои размеры") { model.removeCustomSizes() }
+                Button(t("Remove custom sizes", "Удалить свои размеры")) { model.removeCustomSizes() }
             }
         } label: {
             HStack(spacing: 6) {
-                Text(model.resolution.isEmpty ? "Авто" : model.resolution).monospacedDigit()
+                Text(model.resolution.isEmpty ? t("Auto", "Авто") : model.resolution).monospacedDigit()
                 Spacer()
                 Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             }
@@ -71,7 +73,7 @@ struct PanelView: View {
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .fixedSize()
-        .accessibilityLabel("Разрешение")
+        .accessibilityLabel(t("Resolution", "Разрешение"))
     }
 
     private var more: some View {
@@ -80,17 +82,18 @@ struct PanelView: View {
                 withAnimation(.snappy(duration: 0.2)) { model.showsMore.toggle() }
             } label: {
                 HStack(spacing: 4) {
-                    Text("Дополнительно")
+                    Text(t("More", "Дополнительно"))
                     Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).rotationEffect(.degrees(model.showsMore ? 90 : 0))
                 }
             }
             .glassButton()
             if model.showsMore {
                 Group {
-                    Switch("Запрашивать поток 120 к/с", isOn: $model.stream120)
-                    Switch("Низкая задержка", isOn: $model.lowLatency)
-                    Switch("Менять поток и по Wi-Fi", isOn: $model.wireless)
-                    Text("При смене качества и этих настроек iPad на секунду моргнёт.")
+                    Switch(t("Request a 120 fps stream", "Запрашивать поток 120 к/с"), isOn: $model.stream120)
+                    Switch(t("Low latency", "Низкая задержка"), isOn: $model.lowLatency)
+                    Switch(t("Change the stream over Wi-Fi too", "Менять поток и по Wi-Fi"), isOn: $model.wireless)
+                    Text(t("The iPad blinks for a second when you change these or the quality.",
+                           "При смене качества и этих настроек iPad на секунду моргнёт."))
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 .transition(.opacity)
@@ -102,30 +105,55 @@ struct PanelView: View {
         Card {
             HStack(spacing: 10) {
                 Badge(symbol: "sun.max", on: model.level > 0 && model.display != .unsupported)
-                Heading(title: "Яркость Mac", detail: model.display.text)
+                Heading(title: t("Mac brightness", "Яркость Mac"), detail: model.display.text)
                 Slider(value: $model.level, in: 0...1) { editing in
                     if !editing { model.saveLevel() }
                 } label: {
-                    Text("Яркость Mac сверх обычной")
+                    Text(t("Extra Mac brightness", "Яркость Mac сверх обычной"))
                 }
                 .labelsHidden()
                 .controlSize(.mini)
                 .frame(width: 100)
                 .disabled(model.display == .unsupported)
-                .help("Сверх обычной яркости, до 1000 нит. Левый край — выключено.")
+                .help(t("Above normal brightness, up to 1000 nits. Far left is off.",
+                        "Сверх обычной яркости, до 1000 нит. Левый край — выключено."))
             }
         }
     }
 
+    private var languages: some View {
+        Menu {
+            Picker("Language", selection: $model.language) {
+                ForEach(Language.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Text(model.language.rawValue.uppercased())
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 8)
+                .frame(height: 23)
+                .contentShape(.capsule)
+                .glass()
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help(t("Language", "Язык"))
+        .accessibilityLabel(t("Language", "Язык"))
+    }
+
     private var footer: some View {
         HStack(spacing: 8) {
-            Toggle("Запускать при входе", isOn: Binding(get: { model.startsAtLogin }, set: model.setLogin))
+            Toggle(t("Start at login", "Запускать при входе"), isOn: Binding(get: { model.startsAtLogin }, set: model.setLogin))
                 .toggleStyle(.checkbox)
             Spacer()
+            languages
             Button(action: openLog) { Image(systemName: "doc.text") }
-                .help("Показать журнал").accessibilityLabel("Показать журнал").glassButton(.circle)
+                .help(t("Show log", "Показать журнал")).accessibilityLabel(t("Show log", "Показать журнал")).glassButton(.circle)
             Button(action: quit) { Image(systemName: "power") }
-                .help("Выйти").accessibilityLabel("Выйти").keyboardShortcut("q").glassButton(.circle)
+                .help(t("Quit", "Выйти")).accessibilityLabel(t("Quit", "Выйти")).keyboardShortcut("q").glassButton(.circle)
         }
         .padding(.horizontal, Metrics.gap)
         .padding(.vertical, 2)

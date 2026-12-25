@@ -49,7 +49,7 @@ jobs:
           clang --analyze -Xclang -analyzer-werror --analyzer-output text -fobjc-arc \
             -I Sources/SidecarPrivate/include Sources/SidecarPrivate/SidecarPrivate.m
       - name: Build the app
-        run: ./build-app.sh
+        run: ./make-dmg.sh
       - name: Smoke test
         run: |
           bin="dist/Sidecar 120.app/Contents/MacOS/sidecar120"

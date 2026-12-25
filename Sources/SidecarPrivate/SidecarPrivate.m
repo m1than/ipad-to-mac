@@ -47,7 +47,7 @@ static NSError *fail(NSString *message) {
   Class D = NSClassFromString(@"CGVirtualDisplay"), Desc = NSClassFromString(@"CGVirtualDisplayDescriptor");
   Class Set = NSClassFromString(@"CGVirtualDisplaySettings"), Mode = NSClassFromString(@"CGVirtualDisplayMode");
   if (!D || !Desc || !Set || !Mode) {
-    if (error) *error = fail(@"CGVirtualDisplay нет в этой версии macOS");
+    if (error) *error = fail(@"CGVirtualDisplay is missing in this version of macOS");
     return nil;
   }
   @try {
@@ -79,7 +79,7 @@ static NSError *fail(NSString *message) {
     settings.hiDPI = 1;
     settings.modes = modes;
     if (!display || ![display applySettings:settings]) {
-      if (error) *error = fail(@"macOS отказалась создать виртуальный дисплей");
+      if (error) *error = fail(@"macOS refused to create a virtual display");
       return nil;
     }
     SPVirtualDisplay *result = [[self alloc] init];
@@ -152,7 +152,7 @@ static NSError *fail(NSString *message) {
     return NO;
   }
   if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 40 * NSEC_PER_SEC))) {
-    if (error) *error = fail(@"Sidecar не ответил за 40 секунд");
+    if (error) *error = fail(@"Sidecar did not respond within 40 seconds");
     return NO;
   }
   if (result && error) *error = result;

@@ -12,7 +12,9 @@ A small macOS menu bar app with two features:
 
 Every display mode Sidecar offers is 60 Hz. The app creates a 120 Hz HiDPI virtual display and makes the iPad mirror it, so the Sidecar stream carries up to 120 new frames per second. It needs no third-party software and no root access.
 
-> The app's interface is currently in Russian. The menu items are translated below.
+**[Download the latest version](https://github.com/m1than/ipad-to-mac/releases/latest/download/Sidecar-120.dmg)** · [All releases](https://github.com/m1than/ipad-to-mac/releases)
+
+The app is in English, with Russian as an option.
 
 ## Sidecar results
 
@@ -30,10 +32,21 @@ At 120 Hz the iPad receives nearly every frame but does not display all of them.
 
 - Apple silicon Mac with macOS 14 or later (tested only on macOS 27.2)
 - An iPad with a 120 Hz (ProMotion) display
-- Xcode Command Line Tools: `xcode-select --install`
 - A cable is recommended; Wi-Fi has not been tested
 
 ## Install
+
+1. Download [`Sidecar-120.dmg`](https://github.com/m1than/ipad-to-mac/releases/latest/download/Sidecar-120.dmg), open it and drag **Sidecar 120** to **Applications**.
+2. Open the app. It is not notarized by Apple, so macOS blocks it the first time. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+3. Choose English or Russian. You can change the language later in the panel.
+
+Then connect the iPad through Sidecar as usual.
+
+To update, quit the app, replace it in Applications and open it again. To remove it, turn off "Start at login", quit the app and move it to the Trash.
+
+### Build from source
+
+This needs the Xcode Command Line Tools (`xcode-select --install`).
 
 ```sh
 git clone https://github.com/m1than/ipad-to-mac.git
@@ -43,9 +56,7 @@ cd ipad-to-mac
 
 The script builds the app, signs it locally, copies it to `/Applications` and starts it. Run it again to update. `./uninstall.sh` removes the app and its settings.
 
-To build the app without installing it, run `./build-app.sh`; the result is `dist/Sidecar 120.app`. It is signed locally, not notarized, so build it on the Mac where you will use it.
-
-Then connect the iPad through Sidecar as usual.
+`./build-app.sh` only builds `dist/Sidecar 120.app`, and `./make-dmg.sh` also packs it into `dist/Sidecar-120.dmg`.
 
 ## What it does
 
@@ -59,19 +70,20 @@ Then connect the iPad through Sidecar as usual.
 
 The menu bar icon is solid while the iPad is running through the app, faded while it is waiting or turned off, and a warning triangle if something went wrong.
 
-Click the icon to open the panel, which uses Liquid Glass on macOS 26 and later. The interface is in Russian.
+Click the icon to open the panel, which uses Liquid Glass on macOS 26 and later.
 
 | Control | Meaning |
 |---|---|
 | iPad (switch) | Turn the Sidecar feature on or off |
-| Разрешение | Resolution profiles, including custom sizes |
-| Частота, Гц | Refresh rate: 60, 90 or 120 Hz |
-| Качество | Bitrate: standard (Apple's own), high (up to 80 Mbit/s), maximum (up to 120 Mbit/s) |
-| Дополнительно → Запрашивать поток 120 к/с | Experimental: ask Sidecar for a 120 fps stream |
-| Дополнительно → Низкая задержка | Experimental: Sidecar's low latency mode |
-| Дополнительно → Менять поток и по Wi-Fi | Also apply the stream settings over Wi-Fi |
-| Яркость Mac | Slider for extra brightness; all the way left is off |
-| Запускать при входе | Start at login |
+| Resolution | Resolution profiles, including custom sizes |
+| Refresh, Hz | Refresh rate: 60, 90 or 120 Hz |
+| Quality | Bitrate: standard (Apple's own), high (up to 80 Mbit/s), maximum (up to 120 Mbit/s) |
+| More → Request a 120 fps stream | Experimental: ask Sidecar for a 120 fps stream |
+| More → Low latency | Experimental: Sidecar's low latency mode |
+| More → Change the stream over Wi-Fi too | Also apply the stream settings over Wi-Fi |
+| Mac brightness | Slider for extra brightness; all the way left is off. The nits follow both the slider and the system brightness |
+| Start at login | Open the app when you log in |
+| EN / RU | App language |
 | Document button | Open the log, `~/Library/Logs/sidecar120.log` |
 | Power button | Quit until the next login |
 
@@ -84,7 +96,7 @@ Resolution profiles include the iPad's own scales plus larger ones Sidecar does 
 macOS keeps part of an XDR display's brightness for HDR content. The app places a click-through HDR layer over the built-in display that multiplies everything below it, which moves ordinary content into that range. It works without a connected iPad and is off by default.
 
 - The slider goes from the current normal brightness to about 1000 nits for white, whatever the normal brightness is.
-- The nits shown in the panel are an estimate based on the panel's 1600-nit peak and the HDR headroom macOS reports, not a light meter reading.
+- The nits shown in the panel are calculated from the system brightness, taking 600 nits as the display's normal maximum. They are not a light meter reading.
 - It pauses in Low Power Mode and when the Mac is overheating.
 - It needs a MacBook Pro with a Liquid Retina XDR display and the "Apple XDR Display" preset in System Settings. Tested only on an M5 Max with macOS 27.2.
 - Expect more heat and a shorter battery life. HDR highlights can clip, so turn it off for colour-critical work.
@@ -100,6 +112,7 @@ swift build -c release
 .build/release/sidecar120 set               # list refresh rate and stream settings
 .build/release/sidecar120 set quality max   # change one
 .build/release/sidecar120 set brightness 100 # extra brightness: off or 1-100
+.build/release/sidecar120 set language ru   # app language: en or ru
 .build/release/sidecar120 check             # 20-second test pattern and frame count
 .build/release/sidecar120 --help
 ```
@@ -117,6 +130,8 @@ To let `check` read the iPad's own frame counters, connect by cable and run `bre
 ## Development
 
 Every push and pull request runs SwiftLint, ShellCheck, actionlint, the Clang static analyzer, a build with warnings treated as errors, a smoke test of the app bundle, and CodeQL. Dependabot keeps the pinned actions up to date.
+
+To publish a release, raise the version in `Support/Info.plist`, then push a matching tag such as `v1.5`. GitHub Actions builds the disk image and attaches it to the release.
 
 The icon source is `Support/AppIcon.svg`. After editing it, run `sips -s format png Support/AppIcon.svg --out Support/AppIcon.png`.
 

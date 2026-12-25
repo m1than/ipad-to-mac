@@ -31,12 +31,24 @@ final class MenuBar: NSObject, NSApplicationDelegate {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [controller] _ in controller.recheck() }
         startWhenFree()
+        if Language.chosen == nil { DispatchQueue.main.async { self.chooseLanguage() } }
+    }
+
+    /// Первый запуск. iPad тем временем уже настраивается: на работу выбор языка не влияет.
+    private func chooseLanguage() {
+        let alert = NSAlert()
+        alert.messageText = "Choose your language\nВыберите язык"
+        alert.informativeText = "You can change it later in the panel under the menu bar icon.\nПозже его можно сменить в панели под значком в строке меню."
+        for language in Language.allCases { alert.addButton(withTitle: language.title) }
+        NSApp.activate(ignoringOtherApps: true)
+        model.language = alert.runModal() == .alertSecondButtonReturn ? .ru : .en
+        togglePanel()  // показать, где живёт приложение
     }
 
     /// Если iPad уже держит копия из терминала, ждём её завершения.
     private func startWhenFree() {
         if acquireLock() { return controller.start() }
-        model.sidecar = .problem("Уже запущен в терминале")
+        model.sidecar = .problem(Phrase("Already running in Terminal", "Уже запущен в терминале"))
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.startWhenFree() }
     }
 
@@ -55,6 +67,7 @@ final class MenuBar: NSObject, NSApplicationDelegate {
         // Щелчок по значку мог только что закрыть панель как «щелчок снаружи»: не открываем её тут же снова.
         guard Date().timeIntervalSince(closedAt) > 0.25, let button = item.button, let window = button.window else { return }
         model.reload()
+        model.isPanelOpen = true
         panel.show(under: window.convertToScreen(button.convert(button.bounds, to: nil)), on: window.screen)
         outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             self?.closePanel()
@@ -64,6 +77,7 @@ final class MenuBar: NSObject, NSApplicationDelegate {
     private func closePanel() {
         guard panel.isVisible else { return }
         panel.orderOut(nil)
+        model.isPanelOpen = false
         closedAt = Date()
         if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
         outsideClicks = nil
@@ -79,11 +93,13 @@ final class MenuBar: NSObject, NSApplicationDelegate {
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
         field.placeholderString = "1500×1125"
         let alert = NSAlert()
-        alert.messageText = "Свой размер экрана iPad"
-        alert.informativeText = "Ширина и высота от 640×480 до 2560×2560. Если пропорции не как у iPad, по краям будут чёрные поля."
+        alert.messageText = t("Custom iPad screen size", "Свой размер экрана iPad")
+        alert.informativeText = t(
+            "Width and height from 640×480 to 2560×2560. If the proportions differ from the iPad's, black bars will appear at the edges.",
+            "Ширина и высота от 640×480 до 2560×2560. Если пропорции не как у iPad, по краям будут чёрные поля.")
         alert.accessoryView = field
-        alert.addButton(withTitle: "Применить")
-        alert.addButton(withTitle: "Отмена")
+        alert.addButton(withTitle: t("Apply", "Применить"))
+        alert.addButton(withTitle: t("Cancel", "Отмена"))
         alert.window.initialFirstResponder = field
         NSApp.activate(ignoringOtherApps: true)
         while alert.runModal() == .alertFirstButtonReturn {

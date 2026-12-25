@@ -24,7 +24,7 @@ enum Stream {
             if !config.isEmpty { try? SPSidecar.connect(session.device, config: [:]) }
             throw error
         }
-        guard waitUntil(20, { Displays.sidecar() != nil }) else { throw Failure("дисплей Sidecar не появился") }
+        guard waitUntil(20, { Displays.sidecar() != nil }) else { throw Failure("the Sidecar display did not appear", "дисплей Sidecar не появился") }
         sleep(1)  // macOS возвращает размер и место дисплея не сразу
     }
 }

@@ -13,4 +13,4 @@ for _ in $(seq 50); do pgrep -qf "^$BIN" || break; sleep 0.2; done  # иначе
 rm -rf "$APP"
 ditto "dist/Sidecar 120.app" "$APP"
 open "$APP"
-echo "Установлено: $APP"
+echo "Installed: $APP"

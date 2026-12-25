@@ -33,7 +33,7 @@ struct Layout: Codable, Equatable {
             moves.map { CGConfigureDisplayOrigin(config, $0.0, Int32($0.1.x), Int32($0.1.y)) }
         }
         if !waitUntil(2, { CGDisplayBounds(id).origin == origin }) {
-            log("macOS поставила iPad в \(CGDisplayBounds(id).origin) вместо \(origin)")
+            log("macOS put the iPad at \(CGDisplayBounds(id).origin) instead of \(origin)")
         }
     }
 

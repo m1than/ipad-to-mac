@@ -11,7 +11,7 @@ struct Options {
 /// Следит за Sidecar: пока iPad подключён, держит виртуальный дисплей и зеркалит его на iPad.
 /// Вся работа идёт на одной последовательной очереди.
 final class Controller {
-    enum State { case off, waiting, active(String), problem(String) }
+    enum State { case off, waiting, active(Phrase), problem(Phrase) }
 
     var onState: ((State) -> Void)?
     /// Текущий размер, когда он меняется (из меню, терминала или Системных настроек).
@@ -40,7 +40,7 @@ final class Controller {
             guard !flags.contains(.beginConfigurationFlag), let info else { return }
             Unmanaged<Controller>.fromOpaque(info).takeUnretainedValue().schedule(after: 1.5)
         }, me)
-        log("запущен, жду Sidecar")
+        log("started, waiting for Sidecar")
         schedule(after: 0)
         DistributedNotificationCenter.default().addObserver(forName: Profiles.changed, object: nil, queue: nil) { [weak self] _ in
             self?.queue.async { self?.applySettings() }
@@ -59,7 +59,7 @@ final class Controller {
         queue.async {
             guard on != self.enabled else { return }
             self.enabled = on
-            log(on ? "включено" : "выключено")
+            log(on ? "turned on" : "turned off")
             self.attempts = []
             self.schedule(after: 0)
         }
@@ -69,7 +69,7 @@ final class Controller {
         queue.async {
             self.stopping = true
             self.tearDown()
-            log("выход, раскладка экранов восстановлена")
+            log("quit, display arrangement restored")
             exit(0)
         }
     }
@@ -91,7 +91,7 @@ final class Controller {
             return
         }
         guard let sidecar = Displays.sidecar() else {
-            if virtual != nil { log("iPad отключён") }
+            if virtual != nil { log("iPad disconnected") }
             tearDown()
             onState?(.waiting)
             return
@@ -103,16 +103,16 @@ final class Controller {
                 if now.setKey == own?.setKey {
                     if let own, let seen, !now.samePlaces(as: seen) {
                         Layouts.save(now, own: own)
-                        log("запомнил расстановку: iPad в \(Int(now.iPad.minX)),\(Int(now.iPad.minY))")
+                        log("saved arrangement: iPad at \(Int(now.iPad.minX)),\(Int(now.iPad.minY))")
                     }
                     seen = now
                     return reportActive(display.displayID)
                 }
-                log("набор экранов изменился, настраиваю заново")
+                log("displays changed, setting up again")
                 tearDown()
                 return schedule(after: 1)
             }
-            log(sidecar == mirrored ? "зеркалирование пропало, включаю заново" : "iPad переподключён")
+            log(sidecar == mirrored ? "mirroring was lost, turning it on again" : "iPad reconnected")
             tearDown()
             // Пока старый дисплей не исчез, у Sidecar временные размер и место: прочитать их сейчас — запомнить чужие.
             return schedule(after: 1)
@@ -120,8 +120,8 @@ final class Controller {
         // Не чаще 6 настроек в минуту, чтобы экраны не моргали без конца, если система сопротивляется.
         attempts = attempts.filter { $0.timeIntervalSinceNow > -60 }
         guard attempts.count < 6 else {
-            log("слишком много попыток подряд, пауза 30 с")
-            onState?(.problem("Не получается, повторю через 30 с"))
+            log("too many attempts in a row, pausing for 30 s")
+            onState?(.problem(Phrase("Not working, retrying in 30 s", "Не получается, повторю через 30 с")))
             return schedule(after: 30)
         }
         attempts.append(Date())
@@ -131,10 +131,10 @@ final class Controller {
             if let id = virtual?.displayID { reportActive(id) }
         } catch {
             tearDown()
-            log("не получилось: \(error.localizedDescription)")
-            onState?(.problem("Ошибка: \(error.localizedDescription)"))
+            log("failed: \(error.logText)")
+            onState?(.problem(Phrase("Error: \(error.localizedDescription)", "Ошибка: \(error.localizedDescription)")))
             if options.size == nil, let selected = Profiles.selected, refused != selected {
-                log("пробую без профиля \(Profiles.text(selected))")
+                log("trying without profile \(Profiles.text(selected))")
                 refused = selected
             }
             schedule(after: 3)
@@ -170,9 +170,9 @@ final class Controller {
             waitUntil(3) { CGDisplayBounds(id).size == self.wantedSize }
             try old.apply(to: id)
             seen = Layout(iPad: id)
-            log("разрешение \(Profiles.text(CGDisplayBounds(id).size))")
+            log("resolution \(Profiles.text(CGDisplayBounds(id).size))")
             reportActive(id)
-        } catch { log("сменить разрешение не удалось: \(error.localizedDescription)") }
+        } catch { log("could not change the resolution: \(error.logText)") }
     }
 
     private func mode(_ size: CGSize, of id: CGDirectDisplayID) -> CGDisplayMode? {
@@ -187,12 +187,13 @@ final class Controller {
         let size = CGSize(width: m.width, height: m.height)
         // Размер сменили в Системных настройках — запоминаем как выбранный профиль.
         if options.size == nil, size != wantedSize, m.pixelWidth == m.width * 2 {
-            log("разрешение \(Profiles.text(size)) выбрано в настройках macOS")
+            log("resolution \(Profiles.text(size)) selected in macOS settings")
             refused = nil
             Profiles.selected = size
         }
         onSize?(size)
-        onState?(.active("\(m.width)×\(m.height), \(Int(m.refreshRate.rounded())) Гц"))
+        let mode = "\(m.width)×\(m.height), \(Int(m.refreshRate.rounded()))"
+        onState?(.active(Phrase("\(mode) Hz", "\(mode) Гц")))
     }
 
     /// Сессия, поток которой не соответствует настройкам. nil — менять нечего или нельзя.
@@ -200,7 +201,7 @@ final class Controller {
         guard SPSidecar.isAvailable(), streamFailures < 3, let session = SPSidecar.currentSession(),
               !wantedStream.matches(session) else { return nil }
         guard session.transport == SPTransport.wired.rawValue || options.wireless || Settings.wireless else {
-            log("iPad подключён по Wi-Fi, настройки потока не применяю")
+            log("iPad is on Wi-Fi, stream settings not applied")
             return nil
         }
         return session
@@ -214,23 +215,23 @@ final class Controller {
 
     private func applyStream() {
         guard let session = streamToChange() else { return }
-        log("\(StreamConfig.describe(session)); переподключаю с новыми настройками (iPad моргнёт)")
+        log("\(StreamConfig.describe(session)); reconnecting with new settings (the iPad will blink)")
         do {
             try Stream.reconnect(session, config: wantedStream.values)
             guard let now = SPSidecar.currentSession(), wantedStream.matches(now) else {
-                throw Failure("Sidecar не принял настройки")
+                throw Failure("Sidecar rejected the settings", "Sidecar не принял настройки")
             }
             streamFailures = 0
             log(StreamConfig.describe(now))
         } catch {
             streamFailures += 1
-            log("настроить поток не удалось: \(error.localizedDescription)")
+            log("could not configure the stream: \(error.logText)")
         }
     }
 
     private func setUp() throws {
         guard let sidecar = Displays.sidecar(), let current = CGDisplayCopyDisplayMode(sidecar) else {
-            throw Failure("дисплей Sidecar пропал")
+            throw Failure("the Sidecar display disappeared", "дисплей Sidecar пропал")
         }
         let own = Layout(iPad: sidecar)
         self.own = own
@@ -245,10 +246,11 @@ final class Controller {
             withName: "Sidecar 120", sizes: sizes.map { NSValue(size: $0) }, refreshRate: Double(hz))
         virtual = display
         let id = display.displayID
-        guard waitUntil(5, { Displays.online().contains(id) }) else { throw Failure("виртуальный дисплей не появился") }
+        guard waitUntil(5, { Displays.online().contains(id) }) else { throw Failure("the virtual display did not appear", "виртуальный дисплей не появился") }
 
         guard waitUntil(3, { mode(size, of: id) != nil }), let mode = mode(size, of: id) else {
-            throw Failure("нет режима \(Int(size.width))×\(Int(size.height)) HiDPI @ \(hz)")
+            let mode = "\(Int(size.width))×\(Int(size.height)) HiDPI @ \(hz)"
+            throw Failure("no mode \(mode)", "нет режима \(mode)")
         }
 
         try Displays.configure { config in
@@ -257,12 +259,12 @@ final class Controller {
                 CGConfigureDisplayMirrorOfDisplay(config, sidecar, id),  // источник — виртуальный, приёмник — Sidecar
             ]
         }
-        guard waitUntil(5, { CGDisplayMirrorsDisplay(sidecar) == id }) else { throw Failure("зеркалирование не включилось") }
+        guard waitUntil(5, { CGDisplayMirrorsDisplay(sidecar) == id }) else { throw Failure("mirroring did not start", "зеркалирование не включилось") }
         // Отдельным шагом: пока iPad не стал зеркалом, место занято им самим и macOS сдвигает новый дисплей.
         try Layouts.wanted(own: own).apply(to: id)
         seen = Layout(iPad: id)
         mirrored = sidecar
-        log("готово: \(Displays.describe(id)) → iPad")
+        log("ready: \(Displays.describe(id)) → iPad")
     }
 
     private func tearDown() {

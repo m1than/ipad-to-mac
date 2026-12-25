@@ -12,13 +12,6 @@ enum Quality: String, CaseIterable {
         case .max: (60, 120)
         }
     }
-    var title: String {
-        switch self {
-        case .standard: "Обычное, как у Apple"
-        case .high: "Высокое (до 80 Мбит/с)"
-        case .max: "Максимальное (до 120 Мбит/с)"
-        }
-    }
 }
 
 /// Настройки, общие у приложения и терминала. Разрешение — в Profiles.
@@ -74,6 +67,10 @@ enum Settings {
         case "brightness":
             guard let v = value == "off" ? 0 : Int(value), (0...100).contains(v) else { return false }
             brightness = Double(v) / 100
+        case "language":
+            guard let v = Language(rawValue: value) else { return false }
+            Language.chosen = v
+            Profiles.notify()
         default: return false
         }
         return true
@@ -82,12 +79,13 @@ enum Settings {
     static var summary: String {
         func s(_ v: Bool) -> String { v ? "on" : "off" }
         return """
-          hz         \(hz)   (60, 90, 120) частота экрана
-          quality    \(quality.rawValue)   (standard, high, max) битрейт
-          stream120  \(s(stream120))   (on, off) запрашивать поток 120 к/с
-          latency    \(s(lowLatency))   (on, off) режим низкой задержки
-          wifi       \(s(wireless))   (on, off) менять поток и по Wi-Fi
-          brightness \(brightness == 0 ? "off" : String(Int((brightness * 100).rounded())))   (off, 1–100) яркость экрана Mac сверх обычной, 100 — до 1000 нит
+          hz         \(hz)   (60, 90, 120) refresh rate
+          quality    \(quality.rawValue)   (standard, high, max) bitrate
+          stream120  \(s(stream120))   (on, off) request a 120 fps stream
+          latency    \(s(lowLatency))   (on, off) low latency mode
+          wifi       \(s(wireless))   (on, off) change the stream over Wi-Fi too
+          brightness \(brightness == 0 ? "off" : String(Int((brightness * 100).rounded())))   (off, 1–100) extra Mac brightness, 100 is up to 1000 nits
+          language   \(Language.current.rawValue)   (en, ru) app language
         """
     }
 }
@@ -118,6 +116,6 @@ struct StreamConfig {
     }
 
     static func describe(_ s: SPSession) -> String {
-        "поток \(s.framerate) к/с, до \(s.maxBitrate / 1_000_000) Мбит/с" + (s.lowLatency ? ", низкая задержка" : "")
+        "stream \(s.framerate) fps, up to \(s.maxBitrate / 1_000_000) Mbit/s" + (s.lowLatency ? ", low latency" : "")
     }
 }

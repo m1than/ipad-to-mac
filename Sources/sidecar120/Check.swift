@@ -35,7 +35,7 @@ enum Check {
 
     static func run(seconds: Double) -> Int32 {
         guard let sidecar = Displays.sidecar() else {
-            print("Sidecar не подключён")
+            print("Sidecar is not connected")
             return 1
         }
         let source = CGDisplayMirrorsDisplay(sidecar)
@@ -44,7 +44,7 @@ enum Check {
         app.setActivationPolicy(.accessory)
         let key = NSDeviceDescriptionKey("NSScreenNumber")
         guard let screen = NSScreen.screens.first(where: { ($0.deviceDescription[key] as? NSNumber)?.uint32Value == shown }) else {
-            print("не нашёл экран \(shown)")
+            print("screen not found: \(shown)")
             return 1
         }
 
@@ -52,14 +52,14 @@ enum Check {
             "stream", "--style", "compact", "--predicate",
             "process == \"avconferenced\" AND eventMessage CONTAINS \"VCPEnc\"",
         ]) else {
-            print("не запустился log stream")
+            print("could not start log stream")
             return 1
         }
         let iPad = ["/opt/homebrew/bin/idevicesyslog", "/usr/local/bin/idevicesyslog"]
             .first(where: FileManager.default.isExecutableFile(atPath:))
             .flatMap { Capture($0, ["--no-colors", "-p", "avconferenced", "-m", "recent frames: enqueued"]) }
 
-        print("поток \(SPSidecar.currentSession()?.framerate ?? 0) к/с, \(Displays.describe(shown)); полосы \(Int(seconds)) с…")
+        print("stream \(SPSidecar.currentSession()?.framerate ?? 0) fps, \(Displays.describe(shown)); test bars for \(Int(seconds)) s…")
         let window = pattern(on: screen)
         // Первые секунды — разгон, их в расчёт не берём.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { mac.reset() }
@@ -76,7 +76,7 @@ enum Check {
         if CommandLine.arguments.contains("--raw") { print(text, iPadText ?? "", separator: "\n") }
         let result = report(text, aspect: bounds.height / bounds.width)
         if let iPadText { reportIPad(iPadText) } else {
-            print("Кадры на самом iPad: нужен brew install libimobiledevice")
+            print("Frames on the iPad itself: needs brew install libimobiledevice")
         }
         return result
     }
@@ -98,12 +98,12 @@ enum Check {
             previous = now
         }
         guard time > 0, received > 0 else {
-            print("Кадры на самом iPad: нет отчётов (нужен кабель, разблокированный iPad и доверие этому Mac)")
+            print("Frames on the iPad itself: no reports (needs a cable, an unlocked iPad and trust for this Mac)")
             return
         }
         let percent = Int((100 * shown / received).rounded())
-        print("На самом iPad (\(Int(time.rounded())) с): получено \(Int((received / time).rounded())), "
-            + "показано \(Int((shown / time).rounded())) кадров/с (\(percent)%)")
+        print("On the iPad itself (\(Int(time.rounded())) s): received \(Int((received / time).rounded())), "
+            + "shown \(Int((shown / time).rounded())) fps (\(percent)%)")
     }
 
     /// Раз в секунду avconferenced пишет счётчики в тайлах: кадр разрезан по высоте на несколько полос.
@@ -120,18 +120,18 @@ enum Check {
             time.append(ms)
         }
         guard input.count >= 5 else {
-            print("мало данных от avconferenced (\(input.count) отсчётов): формат лога мог измениться, см. check --raw")
+            print("too little data from avconferenced (\(input.count) samples): the log format may have changed, see check --raw")
             return 2
         }
         func line(_ name: String, _ v: [Double]) {
             let s = v.sorted()
-            print("  \(name): медиана \(Int(s[s.count / 2].rounded())), мин \(Int(s[0].rounded())), макс \(Int(s[s.count - 1].rounded()))")
+            print("  \(name): median \(Int(s[s.count / 2].rounded())), min \(Int(s[0].rounded())), max \(Int(s[s.count - 1].rounded()))")
         }
-        print("Кадров/с на стороне Mac (\(input.count) с):")
-        line("на входе энкодера", input)
-        line("отправлено на iPad", sent)
-        line("отброшено", dropped)
-        print("  время кодирования: медиана \(String(format: "%.1f", time.sorted()[time.count / 2])) мс")
+        print("Fps on the Mac side (\(input.count) s):")
+        line("encoder input", input)
+        line("sent to iPad", sent)
+        line("dropped", dropped)
+        print("  encoding time: median \(String(format: "%.1f", time.sorted()[time.count / 2])) ms")
         return 0
     }
 

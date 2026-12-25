@@ -9,4 +9,4 @@ rm -rf "$APP"
 rm -f "$HOME/Library/Logs/sidecar120.log"
 rm -rf "$HOME/Library/Application Support/Sidecar 120"
 defaults delete local.sidecar120 2>/dev/null
-echo "Удалено."
+echo "Removed."

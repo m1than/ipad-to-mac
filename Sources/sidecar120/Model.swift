@@ -4,7 +4,7 @@ import ServiceManagement
 /// Состояние панели: читает настройки и статусы, пишет изменения обратно.
 final class Model: ObservableObject {
     @Published var sidecar = Controller.State.waiting
-    @Published var display = Brightness.State.off
+    @Published var display = Brightness.State.off(nits: nil)
     @Published var size: CGSize?
     @Published var showsMore = false  // не @State: его макросу нужен полный Xcode
     @Published private(set) var startsAtLogin = Agent.startsAtLogin
@@ -26,6 +26,8 @@ final class Model: ObservableObject {
         }
     }
 
+    var isPanelOpen = false { didSet { brightness.isWatched = isPanelOpen } }
+
     var enabled: Bool {
         get { UserDefaults.standard.object(forKey: "enabled") as? Bool ?? true }
         set {
@@ -40,6 +42,14 @@ final class Model: ObservableObject {
     var stream120: Bool { get { Settings.stream120 } set { change { Settings.stream120 = newValue } } }
     var lowLatency: Bool { get { Settings.lowLatency } set { change { Settings.lowLatency = newValue } } }
     var wireless: Bool { get { Settings.wireless } set { change { Settings.wireless = newValue } } }
+
+    var language: Language {
+        get { Language.current }
+        set {
+            change { Language.chosen = newValue }
+            sidecar = sidecar  // обновить подпись значка
+        }
+    }
 
     private func change(_ body: () -> Void) {
         objectWillChange.send()
@@ -72,6 +82,7 @@ final class Model: ObservableObject {
 
     func reload() {
         startsAtLogin = Agent.startsAtLogin
+        sidecar = sidecar  // язык могли сменить из терминала
         if level != Settings.brightness { level = Settings.brightness }
         objectWillChange.send()
     }
@@ -81,17 +92,20 @@ final class Model: ObservableObject {
 
     private func brightnessChanged(_ state: Brightness.State) {
         display = state
-        if case .active = state { return }  // меняется часто, в журнал не пишем
-        log("яркость Mac: \(state.text)")
+        switch state {
+        case .active, .off: return  // меняются часто, в журнал не пишем
+        default: break
+        }
+        log("Mac brightness: \(state.phrase.en)")
     }
 }
 
 extension Controller.State {
     var text: String {
         switch self {
-        case .off: "Выключено"
-        case .waiting: "Жду подключения iPad"
-        case .active(let text), .problem(let text): text
+        case .off: t("Off", "Выключено")
+        case .waiting: t("Waiting for an iPad", "Жду подключения iPad")
+        case .active(let phrase), .problem(let phrase): phrase.text
         }
     }
     var isActive: Bool { if case .active = self { true } else { false } }
@@ -99,14 +113,16 @@ extension Controller.State {
 }
 
 extension Brightness.State {
-    var text: String {
+    var text: String { phrase.text }
+    var phrase: Phrase {
         switch self {
-        case .off: "Обычная"
-        case .unsupported: "Нужен экран XDR"
-        case .starting: "Включается…"
-        case .active(let nits): "≈ \(nits) нит"
-        case .noHeadroom: "Нужен пресет Apple XDR Display"
-        case .paused(let why): "Пауза: \(why)"
+        case .off(nil): Phrase("Normal", "Обычная")
+        case .off(let nits?): Phrase("≈ \(nits) nits, normal", "≈ \(nits) нит, обычная")
+        case .unsupported: Phrase("Needs an XDR display", "Нужен экран XDR")
+        case .starting: Phrase("Turning on…", "Включается…")
+        case .active(let nits): Phrase("≈ \(nits) nits", "≈ \(nits) нит")
+        case .noHeadroom: Phrase("Needs the Apple XDR Display preset", "Нужен пресет Apple XDR Display")
+        case .paused(let why): Phrase("Paused: \(why.en)", "Пауза: \(why.ru)")
         }
     }
 }
