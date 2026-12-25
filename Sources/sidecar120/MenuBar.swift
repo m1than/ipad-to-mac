@@ -5,10 +5,13 @@ final class MenuBar: NSObject, NSApplicationDelegate {
     private let controller: Controller
     private var item: NSStatusItem!
     private let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let enabled = NSMenuItem(title: "Включено", action: #selector(toggleEnabled), keyEquivalent: "")
+    private let enabled = NSMenuItem(title: "Ускорять iPad", action: #selector(toggleEnabled), keyEquivalent: "")
     private let resolution = NSMenuItem(title: "Разрешение", action: nil, keyEquivalent: "")
     private let rate = NSMenuItem(title: "Частота экрана", action: nil, keyEquivalent: "")
     private let stream = NSMenuItem(title: "Качество и поток", action: nil, keyEquivalent: "")
+    private let brightness = Brightness()
+    private let brightnessTitle = NSMenuItem(title: "Яркость экрана Mac", action: nil, keyEquivalent: "")
+    private let brightnessSlider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil)
     private var currentSize: CGSize?
     private let login = NSMenuItem(title: "Настроить автозапуск…", action: #selector(openLogin), keyEquivalent: "")
     private var isEnabled: Bool {
@@ -24,10 +27,17 @@ final class MenuBar: NSObject, NSApplicationDelegate {
         let showLog = NSMenuItem(title: "Показать журнал", action: #selector(openLog), keyEquivalent: "")
         let quit = NSMenuItem(title: "Выйти", action: #selector(quit), keyEquivalent: "q")
         for i in [enabled, login, showLog, quit] { i.target = self }
-        for i in [status, .separator(), enabled, resolution, rate, stream, login, .separator(), showLog, quit] { menu.addItem(i) }
+        let items = [
+            status, .separator(), enabled, resolution, rate, stream, .separator(),
+            brightnessTitle, sliderItem(), .separator(), login, showLog, quit,
+        ]
+        items.forEach(menu.addItem)
         item.menu = menu
         enabled.state = isEnabled ? .on : .off
         show(.waiting)
+        brightness.onState = { [weak self] in self?.show($0) }
+        show(brightness.state)
+        applyBrightness()
         for i in [resolution, rate, stream] { i.submenu = NSMenu() }
         rebuildProfiles()
         rebuildSettings()
@@ -37,10 +47,10 @@ final class MenuBar: NSObject, NSApplicationDelegate {
                 self?.rebuildProfiles()
             }
         }
-        DistributedNotificationCenter.default().addObserver(forName: Profiles.changed, object: nil, queue: .main) {
-            [weak self] _ in
+        DistributedNotificationCenter.default().addObserver(forName: Profiles.changed, object: nil, queue: .main) { [weak self] _ in
             self?.rebuildProfiles()
             self?.rebuildSettings()
+            self?.applyBrightness()
         }
 
         controller.onState = { [weak self] state in DispatchQueue.main.async { self?.show(state) } }
@@ -66,10 +76,11 @@ final class MenuBar: NSObject, NSApplicationDelegate {
         case .active(let text): (active, status.title) = (true, text)
         case .problem(let text): (problem, status.title) = (true, text)
         }
-        // Цветная — работает, бледная — ждёт или выключено, треугольник — нужна помощь.
+        // Яркая — работает, бледная — ждёт или выключено, треугольник — нужна помощь.
         item.button?.image = problem
             ? NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: status.title)
-            : StatusIcon.image(from: NSApp.applicationIconImage, active: active)
+            : StatusIcon.image
+        item.button?.appearsDisabled = !active && !problem
         item.button?.setAccessibilityLabel("Sidecar 120: \(status.title)")
         item.button?.toolTip = "Sidecar 120: \(status.title)"
     }
@@ -121,9 +132,55 @@ final class MenuBar: NSObject, NSApplicationDelegate {
         streams.addItem(NSMenuItem(title: "При смене iPad на секунду моргнёт", action: nil, keyEquivalent: ""))
     }
 
-    @objc private func selectRate(_ sender: NSMenuItem) { Settings.hz = sender.representedObject as! Int }
+    private func sliderItem() -> NSMenuItem {
+        brightnessSlider.target = self
+        brightnessSlider.action = #selector(brightnessMoved)
+        brightnessSlider.isContinuous = true
+        brightnessSlider.frame = NSRect(x: 14, y: 4, width: 212, height: 22)
+        brightnessSlider.autoresizingMask = .width
+        brightnessSlider.setAccessibilityLabel("Яркость экрана Mac сверх обычной")
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 240, height: 30))
+        view.autoresizingMask = .width
+        view.addSubview(brightnessSlider)
+        let i = NSMenuItem()
+        i.view = view
+        return i
+    }
+
+    @objc private func brightnessMoved() {
+        // У левого края — «выключено», чтобы не держать HDR-режим ради пары процентов.
+        let value = brightnessSlider.doubleValue < 0.03 ? 0 : brightnessSlider.doubleValue
+        brightness.level = value
+        // Сохраняем один раз, когда ползунок отпустили или сдвинули с клавиатуры.
+        if NSApp.currentEvent?.type != .leftMouseDragged && NSApp.currentEvent?.type != .leftMouseDown { Settings.brightness = value }
+    }
+
+    private func applyBrightness() {
+        brightness.level = Settings.brightness
+        brightnessSlider.doubleValue = Settings.brightness
+    }
+
+    private func show(_ state: Brightness.State) {
+        brightnessSlider.isEnabled = state != .unsupported
+        brightnessTitle.title = "Яркость экрана Mac: " + {
+            switch state {
+            case .off: "обычная"
+            case .unsupported: "нужен экран XDR"
+            case .starting: "включается…"
+            case .active(let nits): "до \(nits) нит"
+            case .noHeadroom: "выберите пресет «Apple XDR Display»"
+            case .paused(let why): "пауза, \(why)"
+            }
+        }()
+        if case .active = state { return }  // меняется часто, в журнал не пишем
+        log(brightnessTitle.title)
+    }
+
+    @objc private func selectRate(_ sender: NSMenuItem) {
+        if let hz = sender.representedObject as? Int { Settings.hz = hz }
+    }
     @objc private func selectQuality(_ sender: NSMenuItem) {
-        Settings.quality = Quality(rawValue: sender.representedObject as! String)!
+        if let name = sender.representedObject as? String, let quality = Quality(rawValue: name) { Settings.quality = quality }
     }
     @objc private func toggleStream() { Settings.stream120.toggle() }
     @objc private func toggleLatency() { Settings.lowLatency.toggle() }

@@ -101,7 +101,9 @@ enum Check {
             print("Кадры на самом iPad: нет отчётов (нужен кабель, разблокированный iPad и доверие этому Mac)")
             return
         }
-        print("На самом iPad (\(Int(time.rounded())) с): получено \(Int((received / time).rounded())), показано \(Int((shown / time).rounded())) кадров/с (\(Int((100 * shown / received).rounded()))%)")
+        let percent = Int((100 * shown / received).rounded())
+        print("На самом iPad (\(Int(time.rounded())) с): получено \(Int((received / time).rounded())), "
+            + "показано \(Int((shown / time).rounded())) кадров/с (\(percent)%)")
     }
 
     /// Раз в секунду avconferenced пишет счётчики в тайлах: кадр разрезан по высоте на несколько полос.

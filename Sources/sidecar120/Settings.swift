@@ -47,6 +47,12 @@ enum Settings {
         set { store(newValue, "streamOverWiFi") }
     }
 
+    /// Повышенная яркость экрана Mac: 0 — выключена, 1 — до 1000 нит.
+    static var brightness: Double {
+        get { min(1, max(0, Profiles.defaults.double(forKey: "brightnessBoost"))) }
+        set { store(newValue, "brightnessBoost") }
+    }
+
     private static func store(_ value: Any, _ key: String) {
         Profiles.defaults.set(value, forKey: key)
         Profiles.notify()
@@ -65,6 +71,9 @@ enum Settings {
         case "stream120": if let flag { stream120 = flag } else { return false }
         case "latency": if let flag { lowLatency = flag } else { return false }
         case "wifi": if let flag { wireless = flag } else { return false }
+        case "brightness":
+            guard let v = value == "off" ? 0 : Int(value), (0...100).contains(v) else { return false }
+            brightness = Double(v) / 100
         default: return false
         }
         return true
@@ -78,6 +87,7 @@ enum Settings {
           stream120  \(s(stream120))   (on, off) запрашивать поток 120 к/с
           latency    \(s(lowLatency))   (on, off) режим низкой задержки
           wifi       \(s(wireless))   (on, off) менять поток и по Wi-Fi
+          brightness \(brightness == 0 ? "off" : String(Int((brightness * 100).rounded())))   (off, 1–100) яркость экрана Mac сверх обычной, 100 — до 1000 нит
         """
     }
 }

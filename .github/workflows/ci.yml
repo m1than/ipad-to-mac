@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: SwiftLint
+        env:
+          VERSION: 0.65.1
+          SHA256: caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d
+        run: |
+          curl -fsSLo swiftlint.zip "https://github.com/realm/SwiftLint/releases/download/$VERSION/swiftlint_linux_amd64.zip"
+          echo "$SHA256  swiftlint.zip" | sha256sum -c -
+          unzip -q swiftlint.zip -d "$RUNNER_TEMP/swiftlint"
+          bin=$(find "$RUNNER_TEMP/swiftlint" -type f -name 'swiftlint*' -perm -u+x | sort | tail -1)
+          "$bin" lint --strict --reporter github-actions-logging
+      - name: ShellCheck
+        run: shellcheck ./*.sh
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
+
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile with warnings as errors
+        run: swift build -Xswiftc -warnings-as-errors -Xcc -Wall -Xcc -Wextra -Xcc -Werror
+      - name: Clang static analyzer
+        run: |
+          clang --analyze -Xclang -analyzer-werror --analyzer-output text -fobjc-arc \
+            -I Sources/SidecarPrivate/include Sources/SidecarPrivate/SidecarPrivate.m
+      - name: Build the app
+        run: ./build-app.sh
+      - name: Smoke test
+        run: |
+          bin="dist/Sidecar 120.app/Contents/MacOS/sidecar120"
+          "$bin" help
+          "$bin" status
+          "$bin" set quality max | grep -q 'quality *max'
+          "$bin" profile 1600x1200 | grep -q '^\* 1600×1200'
+          if "$bin" set hz 75; then exit 1; fi

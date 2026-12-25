@@ -1,0 +1,24 @@
+included: [Sources]
+opt_in_rules:
+  - closure_spacing
+  - contains_over_first_not_nil
+  - empty_count
+  - fatal_error_message
+  - first_where
+  - implicit_return
+  - last_where
+  - redundant_nil_coalescing
+  - toggle_bool
+  - unused_optional_binding
+  - weak_delegate
+disabled_rules:
+  - identifier_name     # короткие имена в расчётах координат
+  - trailing_comma
+  - optional_data_string_conversion  # в чужих логах важнее не потерять всё из-за одного байта
+  - opening_brace       # многострочные условия
+line_length: {warning: 160, error: 200, ignores_comments: true}
+file_length: {warning: 500}
+type_body_length: {warning: 350}
+function_body_length: {warning: 80}
+cyclomatic_complexity: {warning: 15}
+large_tuple: {warning: 3}

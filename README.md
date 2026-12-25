@@ -2,13 +2,19 @@
 
 # Sidecar 120
 
-A small macOS menu bar app that runs an iPad connected through Sidecar at up to 120 Hz instead of 60.
+[![CI](https://github.com/m1than/ipad-to-mac/actions/workflows/ci.yml/badge.svg)](https://github.com/m1than/ipad-to-mac/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/m1than/ipad-to-mac/actions/workflows/codeql.yml/badge.svg)](https://github.com/m1than/ipad-to-mac/actions/workflows/codeql.yml)
+
+A small macOS menu bar app with two features:
+
+- it runs an iPad connected through Sidecar at up to 120 Hz instead of 60;
+- it raises the brightness of a MacBook Pro's XDR display above the normal maximum, up to about 1000 nits.
 
 Every display mode Sidecar offers is 60 Hz. The app creates a 120 Hz HiDPI virtual display and makes the iPad mirror it, so the Sidecar stream carries up to 120 new frames per second. It needs no third-party software and no root access.
 
 > The app's interface is currently in Russian. The menu items are translated below.
 
-## Results
+## Sidecar results
 
 Measured on an M5 Max running macOS 27.2, with a 13" iPad Pro (2752×2064) connected by cable:
 
@@ -51,17 +57,18 @@ Then connect the iPad through Sidecar as usual.
 
 ## Menu
 
-The menu bar icon is in full colour while the iPad is running through the app, faded while it is waiting or turned off, and a warning triangle if something went wrong.
+The menu bar icon is solid while the iPad is running through the app, faded while it is waiting or turned off, and a warning triangle if something went wrong.
 
 | Item | Meaning |
 |---|---|
-| Включено | Turn the app's effect on or off |
+| Ускорять iPad | Turn the Sidecar feature on or off |
 | Разрешение | Resolution profiles, including custom sizes |
 | Частота экрана | Refresh rate: 60, 90 or 120 Hz |
 | Качество и поток → Качество картинки | Bitrate: standard (Apple's own), high (up to 80 Mbit/s), maximum (up to 120 Mbit/s) |
 | Качество и поток → Запрашивать поток 120 к/с | Experimental: ask Sidecar for a 120 fps stream |
 | Качество и поток → Режим низкой задержки | Experimental: Sidecar's low latency mode |
 | Качество и поток → Применять и по Wi-Fi | Also apply the stream settings over Wi-Fi |
+| Яркость экрана Mac | Slider for extra brightness; all the way left is off |
 | Настроить автозапуск… | Open Login Items in System Settings |
 | Показать журнал | Open the log, `~/Library/Logs/sidecar120.log` |
 | Выйти | Quit until the next login |
@@ -69,6 +76,17 @@ The menu bar icon is in full colour while the iPad is running through the app, f
 Stream settings only take effect on connection, so the iPad blinks for a moment when you change them. Sidecar accepts the two experimental settings, but on the test setup neither clearly improved frame rate or encoding time. Actual latency was not measured. The 120 fps request may help on other Macs, where a ceiling of about 100 fps has been reported without it.
 
 Resolution profiles include the iPad's own scales plus larger ones Sidecar does not offer, up to 1920 points wide. The profile that matches the iPad's pixels exactly is the sharpest: 1376×1032 on the current 13" iPad Pro.
+
+## Extra brightness
+
+macOS keeps part of an XDR display's brightness for HDR content. The app places a click-through HDR layer over the built-in display that multiplies everything below it, which moves ordinary content into that range. It works without a connected iPad and is off by default.
+
+- The slider multiplies the current brightness by up to 2, and white is limited to about 1000 nits. For the brightest picture, set the normal brightness to maximum as well.
+- The nits shown in the menu are an estimate based on the panel's 1600-nit peak and the HDR headroom macOS reports, not a light meter reading.
+- It pauses in Low Power Mode and when the Mac is overheating.
+- It needs a MacBook Pro with a Liquid Retina XDR display and the "Apple XDR Display" preset in System Settings. Tested only on an M5 Max with macOS 27.2.
+- Expect more heat and a shorter battery life. HDR highlights can clip, so turn it off for colour-critical work.
+- A brief flash is possible when switching desktops, and a full-screen layer may [reportedly](https://github.com/nicholaspsmith/panes-menubar/issues/28) block some Touch ID prompts. If that happens, turn the brightness off for a moment.
 
 ## Command line
 
@@ -79,6 +97,7 @@ swift build -c release
 .build/release/sidecar120 profile 1600x1200 # select one, or any custom size
 .build/release/sidecar120 set               # list refresh rate and stream settings
 .build/release/sidecar120 set quality max   # change one
+.build/release/sidecar120 set brightness 100 # extra brightness: off or 1-100
 .build/release/sidecar120 check             # 20-second test pattern and frame count
 .build/release/sidecar120 --help
 ```
@@ -93,7 +112,15 @@ To let `check` read the iPad's own frame counters, connect by cable and run `bre
 - Anything iPadOS draws over the Sidecar picture can reportedly drop the iPad to about 60 fps.
 - While mirroring, the gesture for switching desktops reportedly may act on the main display.
 
+## Development
+
+Every push and pull request runs SwiftLint, ShellCheck, actionlint, the Clang static analyzer, a build with warnings treated as errors, a smoke test of the app bundle, and CodeQL. Dependabot keeps the pinned actions up to date.
+
+The icon source is `Support/AppIcon.svg`. After editing it, run `sips -s format png Support/AppIcon.svg --out Support/AppIcon.png`.
+
 ## Credits
+
+The multiplying HDR layer is a technique known from [BrightIntosh](https://github.com/niklasr22/BrightIntosh) and [BetterDisplay](https://github.com/waydabber/BetterDisplay). No code was taken from either.
 
 The virtual display trick and the `SidecarCore` stream configuration were documented in [BetterDisplay discussion #5609](https://github.com/waydabber/BetterDisplay/discussions/5609), which is also the source of the two "reportedly" notes above.
 

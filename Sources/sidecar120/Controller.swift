@@ -42,8 +42,8 @@ final class Controller {
         }, me)
         log("запущен, жду Sidecar")
         schedule(after: 0)
-        DistributedNotificationCenter.default().addObserver(forName: Profiles.changed, object: nil, queue: nil) {
-            [weak self] _ in self?.queue.async { self?.applySettings() }
+        DistributedNotificationCenter.default().addObserver(forName: Profiles.changed, object: nil, queue: nil) { [weak self] _ in
+            self?.queue.async { self?.applySettings() }
         }
         // Страховка на случай пропущенного события, например после сна.
         let t = DispatchSource.makeTimerSource(queue: queue)

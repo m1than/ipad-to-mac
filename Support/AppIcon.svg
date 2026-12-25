@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#09090B"/>
+  <rect x="104" y="104" width="816" height="816" rx="181" stroke="#27272A" stroke-width="8"/>
+  <!-- Знак на сетке 24×24, как в Lucide; тот же контур рисует StatusIcon.swift. -->
+  <g transform="translate(232 232) scale(23.3333)" stroke="#FAFAFA" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2" y="4" width="20" height="16" rx="3"/>
+    <path d="M6 12C7.5 7.5 10.5 7.5 12 12S16.5 16.5 18 12"/>
+  </g>
+</svg>
