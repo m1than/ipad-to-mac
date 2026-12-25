@@ -59,19 +59,19 @@ final class MenuBar: NSObject, NSApplicationDelegate {
     }
 
     private func show(_ state: Controller.State) {
-        let symbol: String
+        var active = false, problem = false
         switch state {
-        case .off: (symbol, status.title) = ("ipad.landscape", "Выключено")
-        case .waiting: (symbol, status.title) = ("ipad.landscape", "Жду подключения iPad")
-        case .active(let text): (symbol, status.title) = ("ipad.landscape.badge.play", text)
-        case .problem(let text): (symbol, status.title) = ("exclamationmark.triangle", text)
+        case .off: status.title = "Выключено"
+        case .waiting: status.title = "Жду подключения iPad"
+        case .active(let text): (active, status.title) = (true, text)
+        case .problem(let text): (problem, status.title) = (true, text)
         }
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: status.title)
-            ?? NSImage(systemSymbolName: "display", accessibilityDescription: status.title)
-        image?.isTemplate = true
-        item.button?.image = image
+        // Цветная — работает, бледная — ждёт или выключено, треугольник — нужна помощь.
+        item.button?.image = problem
+            ? NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: status.title)
+            : StatusIcon.image(from: NSApp.applicationIconImage, active: active)
+        item.button?.setAccessibilityLabel("Sidecar 120: \(status.title)")
         item.button?.toolTip = "Sidecar 120: \(status.title)"
-        item.button?.appearsDisabled = { if case .active = state { return false } else { return true } }()
     }
 
     private func rebuildProfiles() {

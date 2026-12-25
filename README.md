@@ -51,6 +51,8 @@ Then connect the iPad through Sidecar as usual.
 
 ## Menu
 
+The menu bar icon is in full colour while the iPad is running through the app, faded while it is waiting or turned off, and a warning triangle if something went wrong.
+
 | Item | Meaning |
 |---|---|
 | Включено | Turn the app's effect on or off |
