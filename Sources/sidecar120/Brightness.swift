@@ -24,6 +24,7 @@ final class Brightness {
     var boost = 1.0 { didSet { if boost != oldValue { update() } } }
     private var aim: Double?  // куда ведёт ползунок, в нитах
     private var aimedAt = Date()
+    private var move: SystemBrightness.Move?
 
     private(set) var state = State.off(nits: nil) { didSet { if state != oldValue { onState?(state) } } }
     private var window: NSWindow?
@@ -73,53 +74,66 @@ final class Brightness {
 
     /// Панель открыта: следим за системной яркостью, даже когда усиления нет.
     var isWatched = false { didSet { if isWatched { watch() } } }
-    private var watching = false
+    private var watchTimer: Timer?
 
     private func watch() {
-        guard !watching else { return }
-        watching = true
-        step()
-    }
-
-    private func step() {
-        guard isWatched || aim != nil else { return watching = false }
+        watchTimer?.invalidate()
+        guard isWatched || aim != nil else { return }
         if aim != nil { steer() } else if window == nil { update() }
-        let timer = Timer(timeInterval: aim == nil ? 0.1 : 0.04, repeats: false) { [weak self] _ in self?.step() }
-        RunLoop.main.add(timer, forMode: .common)
+        watchTimer = Timer(timeInterval: aim == nil ? 0.1 : 1.0 / 60, repeats: false) { [weak self] _ in self?.watch() }
+        RunLoop.main.add(watchTimer!, forMode: .common)
     }
 
     /// Ползунок тянут: до максимума macOS меняем её собственную яркость, выше — добавляем усиление.
     func drag(to nits: Double) {
-        aim = min(Self.maxNits, max(5, nits))
+        let isNew = aim == nil
+        aim = min(Self.maxNits, max(0, nits))
         aimedAt = Date()
-        steer()
-        watch()
+        if isNew {
+            move = Self.screen.flatMap { SystemBrightness.Move(on: $0) }
+            watch()
+        }
     }
 
     private func steer() {
         guard let aim, let screen = Self.screen else { return self.aim = nil }
-        let reachable = SystemBrightness.move(to: aim, on: screen)
+        let (system, arrived) = move?.step(to: aim, on: screen) ?? (normalNits ?? aim, true)
         normalNits = SystemBrightness.nits(of: screen) ?? normalNits
-        let needed = reachable ? 1 : max(1, aim / (normalNits ?? aim))
-        boost = needed < 1.03 ? 1 : needed  // не держать HDR-режим ради пары процентов
+        // Усиление считаем от яркости в конце пути: от текущей оно бы на миг вспыхивало.
+        let base = arrived ? max(1, normalNits ?? system) : max(1, system)
+        let needed = min(16, max(1, aim / base))
+        boost = needed < 1.01 || aim < system * 0.99 ? 1 : needed
         // Мышь отпустили и яркость доехала: больше не держим цель, иначе она перебивала бы клавиши.
-        let quiet = Date().timeIntervalSince(aimedAt)
-        if NSEvent.pressedMouseButtons == 0, quiet > 1 || (quiet > 0.35 && SystemBrightness.hasArrived(on: screen)) {
+        if NSEvent.pressedMouseButtons == 0, arrived, Date().timeIntervalSince(aimedAt) > 0.25 {
             self.aim = nil
-            SystemBrightness.stopMoving()
             onSettled?(boost)
         }
         update()
     }
 
+    /// Шкала ползунка: слева шаг как у ползунка macOS, справа — усиление. Поэтому тёмный край не сжат в пару точек.
+    private static let systemShare = 0.65
+
+    static func position(for nits: Double) -> Double {
+        let top = SystemBrightness.usualTop
+        if nits <= top { return systemShare * SystemBrightness.position(for: nits) }
+        return min(1, systemShare + (1 - systemShare) * (nits - top) / (maxNits - top))
+    }
+
+    static func nits(at position: Double) -> Double {
+        let top = SystemBrightness.usualTop
+        if position <= systemShare { return SystemBrightness.nits(at: position / systemShare) }
+        return top + (position - systemShare) / (1 - systemShare) * (maxNits - top)
+    }
+
     /// Во сколько раз поднять обычный белый. Когда яркость меняют клавишами, множитель тот же, и общая яркость идёт следом.
-    private var wanted: Double { max(1, min(boost, normalNits.map { Self.maxNits / $0 } ?? 2)) }
+    private var wanted: Double { max(1, min(boost, normalNits.map { Self.maxNits / max(1, $0) } ?? 2)) }
 
     /// Число и ползунок берутся из одного значения, поэтому не расходятся.
     private func showNits() {
         guard let total = aim ?? normalNits.map({ $0 * wanted }) else { return state = boost > 1 ? .starting : .off(nits: nil) }
         onNits?(total)
-        let nits = Int((total / 10).rounded()) * 10
+        let nits = total < 100 ? Int(total.rounded()) : Int((total / 10).rounded()) * 10
         if boost == 1 {
             state = .off(nits: nits)
         } else if state != .noHeadroom || lastHeadroom >= 1.25 {  // запаса нет: не мигать числом, пока двигают ползунок
@@ -179,7 +193,8 @@ final class Brightness {
         measure(screen)
         let target = max(1, min(wanted, lastHeadroom))  // выше запаса картинка обрезается
         let settled = abs(target - factor) < 0.003
-        factor = settled ? target : factor + (target - factor) * 0.3
+        if settled { drawnAt = Date() }
+        factor = settled ? target : factor + (target - factor) * easing(since: &drawnAt)
         draw(max(factor, 1.01))
 
         timer = Timer(timeInterval: settled ? 0.1 : 1.0 / 60, repeats: false) { [weak self] _ in self?.tick() }
@@ -200,10 +215,31 @@ final class Brightness {
         }
     }
 
+    private var drawnAt = Date()
+    private let drawing = DispatchQueue(label: "sidecar120.brightness", qos: .userInteractive)
+    private var isDrawing = false
     private var drawn = 0.0
+    private var wantedDrawing = 0.0
 
+    /// Рисуем не на главной очереди: пока macOS поднимает подсветку, свободного кадра можно ждать до 0,1 с,
+    /// и ползунок бы замирал. Промежуточные значения, которые не успели, пропускаем.
     private func draw(_ value: Double, force: Bool = false) {
-        guard force || value != drawn, let drawable = layer?.nextDrawable(), let buffer = commands?.makeCommandBuffer() else { return }
+        wantedDrawing = value
+        guard force || value != drawn, !isDrawing, let layer, let commands else { return }
+        isDrawing = true
+        drawn = value
+        drawing.async { [weak self] in
+            Self.render(value, in: layer, with: commands)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isDrawing = false
+                if self.layer !== layer { self.draw(self.wantedDrawing, force: true) } else { self.draw(self.wantedDrawing) }
+            }
+        }
+    }
+
+    private static func render(_ value: Double, in layer: CAMetalLayer, with commands: MTLCommandQueue) {
+        guard let drawable = layer.nextDrawable(), let buffer = commands.makeCommandBuffer() else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .clear
@@ -212,7 +248,6 @@ final class Brightness {
         buffer.makeRenderCommandEncoder(descriptor: pass)?.endEncoding()
         buffer.present(drawable)
         buffer.commit()
-        drawn = value
     }
 }
 

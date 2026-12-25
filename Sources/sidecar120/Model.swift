@@ -18,7 +18,7 @@ final class Model: ObservableObject {
         self.controller = controller
         brightness.onState = { [weak self] state in self?.brightnessChanged(state) }
         brightness.onNits = { [weak self] nits in
-            let position = (nits / Brightness.maxNits).squareRoot()  // глаз видит яркость нелинейно
+            let position = Brightness.position(for: nits)
             if let self, abs(position - slider) > 0.001 { slider = position }
         }
         brightness.onSettled = { Settings.boost = $0 }
@@ -77,7 +77,7 @@ final class Model: ObservableObject {
 
     func drag(to position: Double) {
         slider = position
-        brightness.drag(to: position * position * Brightness.maxNits)
+        brightness.drag(to: Brightness.nits(at: position))
     }
 
     func setLogin(_ on: Bool) {
