@@ -16,9 +16,24 @@ enum Agent {
 
     static var isSupervised: Bool { ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] == label }
 
-    /// Если пользователь сам выключил автозапуск в настройках, статус .requiresApproval — не навязываемся.
+    /// Галочка в панели. Выключенный здесь или в Системных настройках автозапуск сами обратно не включаем.
+    static var startsAtLogin: Bool {
+        get { SMAppService.mainApp.status == .enabled }
+        set {
+            UserDefaults.standard.set(!newValue, forKey: "loginDisabled")
+            if newValue && SMAppService.mainApp.status == .requiresApproval {
+                SMAppService.openSystemSettingsLoginItems()
+            } else if newValue {
+                enableLogin()
+            } else {
+                disableLogin()
+            }
+        }
+    }
+
     static func enableLogin() {
         let login = SMAppService.mainApp
+        guard !UserDefaults.standard.bool(forKey: "loginDisabled") else { return }
         guard login.status == .notRegistered || login.status == .notFound else { return }
         do { try login.register() } catch { log("автозапуск не включился: \(error.localizedDescription)") }
     }

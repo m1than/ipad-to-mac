@@ -33,6 +33,12 @@ enum Profiles {
         notify()
     }
 
+    static func removeCustom() {
+        let removed = custom
+        custom = []
+        if let selected, removed.contains(selected) { select(nil) } else { notify() }
+    }
+
     /// Сообщает приложению, что настройки изменились (в том числе из терминала).
     static func notify() {
         defaults.synchronize()

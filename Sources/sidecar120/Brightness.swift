@@ -12,7 +12,6 @@ final class Brightness {
 
     /// Пик панели XDR в MacBook Pro и потолок для белого на весь экран.
     private static let peakNits = 1600.0, maxNits = 1000.0
-    private static let maxFactor = 2.0
 
     var onState: ((State) -> Void)?
     /// 0 — выключено, 1 — до 1000 нит.
@@ -25,6 +24,18 @@ final class Brightness {
     private var timer: Timer?
     private var factor = 1.0
     private var startedAt = Date()
+    private var idleSince: Date?  // ползунок на нуле: слой убираем не сразу, чтобы он не мигал под пальцем
+
+    /// Сколько нит у белого без нас. Узнаём по запасу HDR, но только когда он устоялся: при включении он пару секунд
+    /// растёт, и расчёт по нему прыгал бы. Между запусками помним последнее значение.
+    private var normalNits: Double? = {
+        let saved = Profiles.defaults.double(forKey: "normalNits")
+        return saved > 0 ? saved : nil
+    }() {
+        didSet { if normalNits != oldValue { Profiles.defaults.set(normalNits ?? 0, forKey: "normalNits") } }
+    }
+    private var lastHeadroom = 0.0
+    private var steadySince = Date()
     private var observers: [NSObjectProtocol] = []
 
     init() {
@@ -45,14 +56,35 @@ final class Brightness {
     }
 
     private func update() {
-        guard level > 0 else { return hide(.off) }
+        guard level > 0 || window != nil else { return hide(.off) }
         guard let screen = Self.screen, commands != nil else { return hide(.unsupported) }
         let info = ProcessInfo.processInfo
         if info.isLowPowerModeEnabled { return hide(.paused("режим энергосбережения")) }
         if info.thermalState == .serious || info.thermalState == .critical { return hide(.paused("Mac перегрелся")) }
         if window == nil { show(on: screen) }
         if window?.frame != screen.frame { window?.setFrame(screen.frame, display: true) }
+        idleSince = level > 0 ? nil : idleSince ?? Date()
+        showNits()
         tick()
+    }
+
+    /// Во сколько раз поднять обычный белый при текущем положении ползунка.
+    private var wanted: Double {
+        let ceiling = normalNits.map { Self.maxNits / $0 } ?? 2  // пока обычная яркость не измерена — осторожно
+        return 1 + level * (max(1, ceiling) - 1)
+    }
+
+    /// Число зависит только от ползунка, поэтому меняется вместе с ним, а не вслед за подсветкой.
+    private func showNits() {
+        if level == 0 {
+            state = .off
+        } else if state == .noHeadroom, lastHeadroom < 1.25 {
+            return  // запаса так и нет: не мигать числом, пока двигают ползунок
+        } else if let normalNits {
+            state = .active(nits: Int((normalNits * wanted / 10).rounded()) * 10)
+        } else {
+            state = .starting
+        }
     }
 
     private func show(on screen: NSScreen) {
@@ -81,9 +113,10 @@ final class Brightness {
         self.window = window
         self.layer = layer
         factor = 1
+        idleSince = nil
         startedAt = Date()
-        state = .starting
-        draw(1.01)  // чуть выше единицы, чтобы macOS начала поднимать подсветку
+        lastHeadroom = 0
+        draw(1.01, force: true)  // чуть выше единицы, чтобы macOS начала поднимать подсветку
         window.orderFrontRegardless()
     }
 
@@ -100,28 +133,39 @@ final class Brightness {
     private func tick() {
         timer?.invalidate()
         guard window != nil, let screen = Self.screen else { return }
+        if let idleSince, Date().timeIntervalSince(idleSince) > 1 { return hide(.off) }
+
         let headroom = Double(screen.maximumExtendedDynamicRangeColorComponentValue)
-        // Белый сейчас светит на peak / headroom нит; потолок множителя держит его в пределах maxNits.
-        let ceiling = max(1, min(Self.maxFactor, headroom * Self.maxNits / Self.peakNits))
-        let target = 1 + level * (ceiling - 1)
-        let settled = abs(target - factor) < 0.005
-        factor = settled ? target : factor + (target - factor) * 0.25
+        measure(headroom)
+        // Сейчас доступно не больше headroom, и белый не должен стать ярче maxNits, даже если обычную яркость подняли.
+        let target = max(1, min(wanted, headroom * Self.maxNits / Self.peakNits))
+        let settled = abs(target - factor) < 0.003
+        factor = settled ? target : factor + (target - factor) * 0.3
         draw(max(factor, 1.01))
 
-        if headroom < 1.25 {
-            if Date().timeIntervalSince(startedAt) > 6 { state = .noHeadroom }
-        } else if settled {
-            let nits = Int((Self.peakNits / headroom * factor / 10).rounded()) * 10
-            state = .active(nits: nits)
+        timer = Timer(timeInterval: settled ? 0.25 : 1.0 / 60, repeats: false) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(timer!, forMode: .common)  // работать и пока двигают ползунок
+    }
+
+    private func measure(_ headroom: Double) {
+        if abs(headroom - lastHeadroom) > lastHeadroom * 0.005 {
+            lastHeadroom = headroom
+            steadySince = Date()
         }
-        timer = Timer(timeInterval: settled ? 0.5 : 0.04, repeats: false) { [weak self] _ in self?.tick() }
-        RunLoop.main.add(timer!, forMode: .common)  // работать и пока открыто меню
+        let steady = Date().timeIntervalSince(steadySince)
+        if headroom < 1.25 {
+            if level > 0, Date().timeIntervalSince(startedAt) > 6, steady > 2 { state = .noHeadroom }
+        } else if steady > 0.7 {
+            let nits = Self.peakNits / headroom
+            if abs(nits - (normalNits ?? 0)) > 2 { normalNits = nits }
+            showNits()
+        }
     }
 
     private var drawn = 0.0
 
-    private func draw(_ value: Double) {
-        guard value != drawn || state == .starting, let drawable = layer?.nextDrawable(), let buffer = commands?.makeCommandBuffer() else { return }
+    private func draw(_ value: Double, force: Bool = false) {
+        guard force || value != drawn, let drawable = layer?.nextDrawable(), let buffer = commands?.makeCommandBuffer() else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .clear

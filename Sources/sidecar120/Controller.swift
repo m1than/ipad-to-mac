@@ -192,7 +192,7 @@ final class Controller {
             Profiles.selected = size
         }
         onSize?(size)
-        onState?(.active("iPad: \(m.width)×\(m.height), \(Int(m.refreshRate.rounded())) Гц"))
+        onState?(.active("\(m.width)×\(m.height), \(Int(m.refreshRate.rounded())) Гц"))
     }
 
     /// Сессия, поток которой не соответствует настройкам. nil — менять нечего или нельзя.

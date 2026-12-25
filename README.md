@@ -55,23 +55,25 @@ Then connect the iPad through Sidecar as usual.
 - Remembers the display arrangement separately for each set of monitors.
 - Restores your original display setup when it quits, even after `kill -9`.
 
-## Menu
+## Panel
 
 The menu bar icon is solid while the iPad is running through the app, faded while it is waiting or turned off, and a warning triangle if something went wrong.
 
-| Item | Meaning |
+Click the icon to open the panel, which uses Liquid Glass on macOS 26 and later. The interface is in Russian.
+
+| Control | Meaning |
 |---|---|
-| Ускорять iPad | Turn the Sidecar feature on or off |
+| iPad (switch) | Turn the Sidecar feature on or off |
 | Разрешение | Resolution profiles, including custom sizes |
-| Частота экрана | Refresh rate: 60, 90 or 120 Hz |
-| Качество и поток → Качество картинки | Bitrate: standard (Apple's own), high (up to 80 Mbit/s), maximum (up to 120 Mbit/s) |
-| Качество и поток → Запрашивать поток 120 к/с | Experimental: ask Sidecar for a 120 fps stream |
-| Качество и поток → Режим низкой задержки | Experimental: Sidecar's low latency mode |
-| Качество и поток → Применять и по Wi-Fi | Also apply the stream settings over Wi-Fi |
-| Яркость экрана Mac | Slider for extra brightness; all the way left is off |
-| Настроить автозапуск… | Open Login Items in System Settings |
-| Показать журнал | Open the log, `~/Library/Logs/sidecar120.log` |
-| Выйти | Quit until the next login |
+| Частота, Гц | Refresh rate: 60, 90 or 120 Hz |
+| Качество | Bitrate: standard (Apple's own), high (up to 80 Mbit/s), maximum (up to 120 Mbit/s) |
+| Дополнительно → Запрашивать поток 120 к/с | Experimental: ask Sidecar for a 120 fps stream |
+| Дополнительно → Низкая задержка | Experimental: Sidecar's low latency mode |
+| Дополнительно → Менять поток и по Wi-Fi | Also apply the stream settings over Wi-Fi |
+| Яркость Mac | Slider for extra brightness; all the way left is off |
+| Запускать при входе | Start at login |
+| Document button | Open the log, `~/Library/Logs/sidecar120.log` |
+| Power button | Quit until the next login |
 
 Stream settings only take effect on connection, so the iPad blinks for a moment when you change them. Sidecar accepts the two experimental settings, but on the test setup neither clearly improved frame rate or encoding time. Actual latency was not measured. The 120 fps request may help on other Macs, where a ceiling of about 100 fps has been reported without it.
 
@@ -81,8 +83,8 @@ Resolution profiles include the iPad's own scales plus larger ones Sidecar does 
 
 macOS keeps part of an XDR display's brightness for HDR content. The app places a click-through HDR layer over the built-in display that multiplies everything below it, which moves ordinary content into that range. It works without a connected iPad and is off by default.
 
-- The slider multiplies the current brightness by up to 2, and white is limited to about 1000 nits. For the brightest picture, set the normal brightness to maximum as well.
-- The nits shown in the menu are an estimate based on the panel's 1600-nit peak and the HDR headroom macOS reports, not a light meter reading.
+- The slider goes from the current normal brightness to about 1000 nits for white, whatever the normal brightness is.
+- The nits shown in the panel are an estimate based on the panel's 1600-nit peak and the HDR headroom macOS reports, not a light meter reading.
 - It pauses in Low Power Mode and when the Mac is overheating.
 - It needs a MacBook Pro with a Liquid Retina XDR display and the "Apple XDR Display" preset in System Settings. Tested only on an M5 Max with macOS 27.2.
 - Expect more heat and a shorter battery life. HDR highlights can clip, so turn it off for colour-critical work.

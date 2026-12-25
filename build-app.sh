@@ -9,7 +9,9 @@ swift build -c release
 
 rm -rf "$APP" "$ICONSET"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$ICONSET"
-cp "$(swift build -c release --show-bin-path)/sidecar120" "$APP/Contents/MacOS/"
+# Без Xcode SwiftPM помечает программу собранной под SDK 14.0, и macOS рисует ей старые кнопки вместо Liquid Glass.
+vtool -set-build-version macos 14.0 "$(xcrun --sdk macosx --show-sdk-version)" -replace \
+  -output "$APP/Contents/MacOS/sidecar120" "$(swift build -c release --show-bin-path)/sidecar120" 2>/dev/null
 cp Support/Info.plist "$APP/Contents/"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
